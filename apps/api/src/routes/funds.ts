@@ -88,6 +88,50 @@ export async function fundRoutes(app: FastifyInstance) {
     },
   );
 
+  /** Fund NAV marks drive LP current value, RVPI and TVPI (spec §5.4). One mark per date; re-posting replaces it. */
+  r.get("/funds/:fundId/navs", { schema: { params: z.object({ fundId: z.uuid() }) } }, async (req) =>
+    read(req, "fund:read", async (tx, p) => {
+      if (!canAccessFund(p, req.params.fundId)) throw notFound();
+      const rows = await tx<{ as_of: string; nav_cents: bigint }[]>`
+        SELECT as_of::text, nav_cents FROM fund_navs WHERE fund_id = ${req.params.fundId} ORDER BY as_of DESC`;
+      return { items: rows.map((n) => ({ asOf: n.as_of, navCents: n.nav_cents })) };
+    }),
+  );
+
+  r.post(
+    "/funds/:fundId/navs",
+    {
+      schema: {
+        params: z.object({ fundId: z.uuid() }),
+        body: z.object({ asOf: z.iso.date(), navCents: cents }),
+      },
+    },
+    async (req, reply) => {
+      const out = await mutate(req, "fund:write", async (tx, p, audit) => {
+        if (!canAccessFund(p, req.params.fundId)) throw notFound();
+        const [f] = await tx`SELECT 1 FROM funds WHERE id = ${req.params.fundId}`;
+        if (!f) throw notFound();
+        const [prev] = await tx<
+          { nav_cents: bigint }[]
+        >`SELECT nav_cents FROM fund_navs WHERE fund_id = ${req.params.fundId} AND as_of = ${req.body.asOf}`;
+        await tx`INSERT INTO fund_navs (organization_id, fund_id, as_of, nav_cents)
+                 VALUES (${p.organizationId}, ${req.params.fundId}, ${req.body.asOf}, ${req.body.navCents})
+                 ON CONFLICT (fund_id, as_of) DO UPDATE SET nav_cents = EXCLUDED.nav_cents`;
+        await audit({
+          action: prev ? "update" : "create",
+          objectType: "fund_nav",
+          objectId: req.params.fundId,
+          diffs: {
+            as_of: req.body.asOf,
+            nav_cents: prev ? { from: prev.nav_cents, to: req.body.navCents } : req.body.navCents,
+          },
+        });
+        return { asOf: req.body.asOf, navCents: req.body.navCents };
+      });
+      return reply.status(201).send(out);
+    },
+  );
+
   /** Cap table with ownership math from @os/finance (spec §5.3). */
   r.get("/funds/:fundId/cap-table", { schema: { params: z.object({ fundId: z.uuid() }) } }, async (req) =>
     read(req, "captable:read", async (tx, p) => {

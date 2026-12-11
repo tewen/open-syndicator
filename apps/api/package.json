@@ -8,8 +8,9 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "dev": "tsx watch src/server.ts",
+    "dev": "tsx watch --env-file-if-exists=../../.env src/server.ts",
     "start": "tsx src/server.ts",
+    "seed:demo": "tsx --env-file-if-exists=../../.env scripts/seed-demo.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
   },

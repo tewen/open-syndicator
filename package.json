@@ -12,7 +12,11 @@
     "lint": "eslint .",
     "test": "pnpm -r test",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "setup:env": "node scripts/setup-env.mjs",
+    "db:migrate": "pnpm --filter @os/db migrate",
+    "dev": "pnpm db:migrate && pnpm -r --parallel --filter @os/api --filter @os/worker --filter @os/web dev",
+    "seed:demo": "pnpm --filter @os/api seed:demo"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

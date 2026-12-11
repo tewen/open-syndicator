@@ -24,7 +24,7 @@ K-1 delivery and an LP portal, built on one investor record.
 | `apps/worker`      | Background jobs (pg-boss)                                          |
 | `packages/finance` | Waterfall, pref, capital call, ownership and IRR math (decimal.js) |
 | `packages/nacha`   | NACHA ACH file, positive-pay and payment register exports          |
-| `packages/db`      | Drizzle schema, SQL migrations and RLS policies                    |
+| `packages/db`      | SQL migrations, row-level security policies and the DB client      |
 
 ## Development
 
@@ -33,10 +33,23 @@ Requires Node 24, pnpm (via corepack) and Docker.
 ```sh
 corepack enable pnpm
 pnpm install
-pnpm test
+docker compose up -d     # Postgres 18, MinIO (S3) and Mailpit (dev mail at http://localhost:8025)
+pnpm setup:env           # writes .env with fresh local secrets (never overwrites)
+pnpm dev                 # migrates, then runs the API (:4000), worker and web app (:3000)
+pnpm seed:demo           # optional: demo org, investors, history, and printed GP/LP logins
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+The demo seed prints a GP admin login with a TOTP secret (add it to any authenticator app) and
+an LP login. Set `DEMO_SLUG` to create more than one demo org.
+
+Tests run against a separate database (`open_syndicator_test`, created by the compose init script):
+
+```sh
+pnpm test        # all packages
+pnpm lint && pnpm typecheck
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the open questions in [docs/QUESTIONS.md](docs/QUESTIONS.md).
 
 ## License
 
