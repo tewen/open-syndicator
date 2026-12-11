@@ -28,3 +28,10 @@ export async function withTenant<T>(sql: Sql, ctx: TenantContext, fn: (tx: Tx) =
     return fn(tx);
   })) as T;
 }
+
+/** The single row of a query that always returns exactly one row (e.g. an aggregate). */
+export function one<T>(rows: readonly T[]): T {
+  const row = rows[0];
+  if (row === undefined) throw new Error("Expected one row, got none");
+  return row;
+}

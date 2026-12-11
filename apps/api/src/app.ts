@@ -21,11 +21,16 @@ import { fundRoutes } from "./routes/funds";
 import { auditRoutes } from "./routes/audit";
 import { publicRoutes, raiseRoutes } from "./routes/raise";
 import { subscriptionRoutes } from "./routes/subscriptions";
+import { capitalCallRoutes } from "./routes/capitalCalls";
+import { distributionRoutes } from "./routes/distributions";
+import { type BankVault, DevBankVault } from "./integrations/bankVault";
 
 export interface AppDeps {
   sql: Sql;
   config: Config;
   logger?: boolean;
+  /** Bank-token vault. Defaults to the dev vault outside production. */
+  vault?: BankVault;
 }
 
 /** JSON with bigint (money in cents) serialized as strings. */
@@ -33,7 +38,7 @@ function stringify(payload: unknown): string {
   return JSON.stringify(payload, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
 }
 
-export async function buildApp({ sql, config, logger = false }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({ sql, config, logger = false, vault }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger: logger
       ? {
@@ -102,6 +107,8 @@ export async function buildApp({ sql, config, logger = false }: AppDeps): Promis
   await app.register(auditRoutes, { prefix: "/v1" });
   await app.register(raiseRoutes, { prefix: "/v1" });
   await app.register(subscriptionRoutes, { prefix: "/v1" });
+  await app.register(capitalCallRoutes, { prefix: "/v1" });
+  await app.register(distributionRoutes, { prefix: "/v1", vault: vault ?? new DevBankVault() });
   await app.register(publicRoutes);
   return app;
 }
