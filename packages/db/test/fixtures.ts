@@ -69,6 +69,13 @@ export async function seedOrg(owner: Sql, slug: string): Promise<{ orgId: string
       VALUES (${o}, 'Hello', 'Body', '{}') RETURNING id`;
     await tx`INSERT INTO communication_recipients (organization_id, communication_id, contact_id) VALUES (${o}, ${comm!.id}, ${contact!.id})`;
     await tx`INSERT INTO import_batches (organization_id, kind, file_sha256, dry_run) VALUES (${o}, 'contacts', '\\x00', true)`;
+    await tx`INSERT INTO invitations (organization_id, email, role, token_hash, expires_at)
+             VALUES (${o}, 'invitee@example.test', 'lp_investor', uuid_send(gen_random_uuid()), now() + interval '1 day')`;
+    await tx`INSERT INTO email_outbox (organization_id, to_email, template) VALUES (${o}, 'pat@example.test', 'test')`;
+    const [k1b] = await tx<{ id: string }[]>`
+      INSERT INTO k1_batches (organization_id, fund_id, tax_year, storage_key) VALUES (${o}, ${fund!.id}, 2025, 'k') RETURNING id`;
+    await tx`INSERT INTO k1_batch_items (organization_id, batch_id, filename, storage_key, sha256, size_bytes, match_status)
+             VALUES (${o}, ${k1b!.id}, 'a.pdf', 'k', '\\x00', 1, 'unmatched')`;
     await tx`SELECT set_config('app.org_id', ${o}, true)`;
     await tx`INSERT INTO audit_log (organization_id, action, object_type) VALUES (${o}, 'create', 'organization')`;
     return { orgId: o, userId: u };

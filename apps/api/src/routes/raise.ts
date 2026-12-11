@@ -89,8 +89,10 @@ function offeringColumns(b: Partial<z.infer<typeof offeringInput>>) {
 /** Entities the LP principal owns or signs for. Every LP object check goes through this. */
 export async function lpEntityIds(tx: Tx, p: Principal): Promise<string[]> {
   if (!p.contactId) return [];
+  // Delegates (CPA/advisor) reach entities through a 'delegate' role; owners and signers directly.
+  const roles = p.role === "lp_delegate" ? ["delegate"] : ["owner", "signer"];
   const rows = await tx<{ entity_id: string }[]>`
-    SELECT entity_id FROM contact_entity_roles WHERE contact_id = ${p.contactId} AND role IN ('owner', 'signer')`;
+    SELECT entity_id FROM contact_entity_roles WHERE contact_id = ${p.contactId} AND role = ANY(${roles}::contact_entity_role_type[])`;
   return rows.map((r) => r.entity_id);
 }
 

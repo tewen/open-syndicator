@@ -1,0 +1,60 @@
+/**
+ * Plain-text email templates. Emails carry links into the portal and non-sensitive merge fields
+ * only, never amounts, tax IDs or bank details (COMM-01 Sec). Wording is original to this project.
+ */
+export interface RenderedEmail {
+  subject: string;
+  text: string;
+}
+
+type Data = Record<string, unknown>;
+type Ctx = { orgName: string; appOrigin: string };
+
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+/** Only same-origin links are ever placed in an email, whatever the stored data says. */
+function link(ctx: Ctx, path: string) {
+  const url = new URL(path, ctx.appOrigin);
+  if (url.origin !== new URL(ctx.appOrigin).origin) throw new Error("Refusing to render an off-site link");
+  return url.toString();
+}
+const footer = (ctx: Ctx) =>
+  `\n\n— ${ctx.orgName}\nSent via Open Syndicator. Sign in to the investor portal to see details.`;
+
+const TEMPLATES: Record<string, (d: Data, ctx: Ctx) => RenderedEmail> = {
+  invitation: (d, ctx) => ({
+    subject: `You're invited to ${ctx.orgName}'s investor portal`,
+    text: `${ctx.orgName} has invited you to their investor portal.\n\nSet up your account: ${link(ctx, new URL(str(d.acceptUrl), ctx.appOrigin).pathname)}\n\nThis link expires in 14 days. If you weren't expecting it, you can ignore this email.${footer(ctx)}`,
+  }),
+  funding_instructions_changed: (d, ctx) => ({
+    subject: `Security notice: funding instructions changed for ${str(d.offeringName)}`,
+    text: `The wire/funding instructions for "${str(d.offeringName)}" were changed.\n\nIf you didn't expect this change, review it now and contact your team by phone before any investor wires funds: ${link(ctx, `/app/offerings/${str(d.offeringId)}`)}${footer(ctx)}`,
+  }),
+  capital_call_notice: (d, ctx) => ({
+    subject: `Capital call from ${ctx.orgName}`,
+    text: `${ctx.orgName} has issued a capital call due ${str(d.dueDate)}.\n\nSee the amount and payment instructions in your portal: ${link(ctx, "/portal/investments")}\n\nAlways confirm wire instructions by phone using a number you already have.${footer(ctx)}`,
+  }),
+  capital_call_reminder: (d, ctx) => ({
+    subject: `Reminder: capital call due ${str(d.dueDate)}`,
+    text: `This is a reminder that a capital call from ${ctx.orgName} is due ${str(d.dueDate)} and hasn't been fully received yet.\n\nDetails: ${link(ctx, "/portal/investments")}${footer(ctx)}`,
+  }),
+  document_published: (_d, ctx) => ({
+    subject: `New document from ${ctx.orgName}`,
+    text: `${ctx.orgName} posted a new document for you.\n\nView it in your portal: ${link(ctx, "/portal/documents")}${footer(ctx)}`,
+  }),
+  tax_document_available: (_d, ctx) => ({
+    subject: `Your tax documents from ${ctx.orgName} are ready`,
+    text: `Your tax documents from ${ctx.orgName} are available.\n\nDownload them from the Tax Center: ${link(ctx, "/portal/tax-center")}${footer(ctx)}`,
+  }),
+  tax_document_corrected: (_d, ctx) => ({
+    subject: `Corrected tax document from ${ctx.orgName}`,
+    text: `${ctx.orgName} issued a corrected tax document that replaces the one you received earlier.\n\nDownload it from the Tax Center: ${link(ctx, "/portal/tax-center")}${footer(ctx)}`,
+  }),
+};
+
+export function renderEmail(template: string, data: Data, ctx: Ctx): RenderedEmail {
+  const t = TEMPLATES[template];
+  if (!t) throw new Error(`Unknown email template: ${template}`);
+  return t(data, ctx);
+}
+
+export const TEMPLATE_NAMES = Object.keys(TEMPLATES);

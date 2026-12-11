@@ -16,6 +16,14 @@ export interface Config {
   loginRateLimit: number;
   /** Public form submissions per minute per IP (10/min). */
   publicRateLimit: number;
+  /** Private object storage (S3-compatible; MinIO locally). Null when not configured. */
+  s3: {
+    endpoint?: string;
+    region?: string;
+    bucket: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+  } | null;
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -44,5 +52,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     absoluteSeconds: 12 * 60 * 60,
     loginRateLimit: Number(env.LOGIN_RATE_LIMIT ?? 5),
     publicRateLimit: Number(env.PUBLIC_RATE_LIMIT ?? 10),
+    s3:
+      env.S3_BUCKET && env.S3_ACCESS_KEY && env.S3_SECRET_KEY
+        ? {
+            endpoint: env.S3_ENDPOINT || undefined,
+            region: env.S3_REGION || undefined,
+            bucket: env.S3_BUCKET,
+            accessKeyId: env.S3_ACCESS_KEY,
+            secretAccessKey: env.S3_SECRET_KEY,
+          }
+        : null,
   };
 }

@@ -5,8 +5,12 @@ import { createPool, migrate, type Sql } from "@os/db";
 import { buildApp } from "../src/app";
 import { loadConfig } from "../src/config";
 import { totp } from "../src/auth/totp";
+import { MemoryObjectStore } from "../src/integrations/storage";
+import type { Config } from "../src/config";
 
 export interface TestEnv {
+  store: MemoryObjectStore;
+  config: Config;
   app: FastifyInstance;
   sql: Sql;
   close: () => Promise<void>;
@@ -23,10 +27,13 @@ export async function buildTestApp(): Promise<TestEnv> {
     LOGIN_RATE_LIMIT: "1000",
   });
   const sql = createPool(config.databaseUrl, { max: 4 });
-  const app = await buildApp({ sql, config });
+  const store = new MemoryObjectStore();
+  const app = await buildApp({ sql, config, store });
   return {
     app,
     sql,
+    store,
+    config,
     close: async () => {
       await app.close();
       await sql.end();

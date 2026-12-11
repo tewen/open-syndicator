@@ -24,6 +24,14 @@ import { subscriptionRoutes } from "./routes/subscriptions";
 import { capitalCallRoutes } from "./routes/capitalCalls";
 import { distributionRoutes } from "./routes/distributions";
 import { portalRoutes } from "./routes/portal";
+import { documentRoutes } from "./routes/documents";
+import {
+  MemoryObjectStore,
+  type MalwareScanner,
+  type ObjectStore,
+  PdfOnlyScanner,
+  S3ObjectStore,
+} from "./integrations/storage";
 import { type BankVault, DevBankVault } from "./integrations/bankVault";
 
 export interface AppDeps {
@@ -32,6 +40,9 @@ export interface AppDeps {
   logger?: boolean;
   /** Bank-token vault. Defaults to the dev vault outside production. */
   vault?: BankVault;
+  /** Object storage. Defaults to S3 from config, or in-memory when S3 isn't configured (dev/test only). */
+  store?: ObjectStore;
+  scanner?: MalwareScanner;
 }
 
 /** JSON with bigint (money in cents) serialized as strings. */
@@ -39,7 +50,14 @@ function stringify(payload: unknown): string {
   return JSON.stringify(payload, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
 }
 
-export async function buildApp({ sql, config, logger = false, vault }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({
+  sql,
+  config,
+  logger = false,
+  vault,
+  store,
+  scanner,
+}: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger: logger
       ? {
@@ -111,6 +129,20 @@ export async function buildApp({ sql, config, logger = false, vault }: AppDeps):
   await app.register(capitalCallRoutes, { prefix: "/v1" });
   await app.register(distributionRoutes, { prefix: "/v1", vault: vault ?? new DevBankVault() });
   await app.register(portalRoutes, { prefix: "/v1" });
+  const objectStore =
+    store ??
+    (config.s3
+      ? new S3ObjectStore(config.s3.bucket, config.s3)
+      : process.env.NODE_ENV === "production"
+        ? (() => {
+            throw new Error("S3 storage must be configured in production");
+          })()
+        : new MemoryObjectStore());
+  await app.register(documentRoutes, {
+    prefix: "/v1",
+    store: objectStore,
+    scanner: scanner ?? new PdfOnlyScanner(),
+  });
   await app.register(publicRoutes);
   return app;
 }

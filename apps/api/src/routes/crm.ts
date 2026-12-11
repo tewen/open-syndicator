@@ -338,6 +338,54 @@ export async function crmRoutes(app: FastifyInstance) {
     return reply.status(201).send(result);
   });
 
+  r.patch(
+    "/entities/:id",
+    {
+      schema: {
+        params: z.object({ id: z.uuid() }),
+        body: z.object({
+          legalName: z.string().min(1).max(200).optional(),
+          taxId: z.string().refine(isValidTaxId, "Invalid SSN/EIN").nullish(),
+          distributionMethod: z.enum(["ach", "check", "wire", "manual"]).optional(),
+        }),
+      },
+    },
+    async (req) =>
+      mutate(req, "entity:write", async (tx, p, audit) => {
+        const [before] = await tx<
+          EntityRow[]
+        >`SELECT * FROM investing_entities WHERE id = ${req.params.id} FOR UPDATE`;
+        if (!before) throw notFound();
+        const b = req.body;
+        const org = p.organizationId;
+        const cols: Record<string, unknown> = {};
+        if (b.legalName !== undefined) cols.legal_name = b.legalName;
+        if (b.distributionMethod !== undefined) cols.distribution_method = b.distributionMethod;
+        if (b.taxId !== undefined) {
+          cols.tax_id_enc = b.taxId ? await cipher.encrypt(b.taxId, org) : null;
+          cols.tax_id_last4 = b.taxId ? last4(b.taxId) : null;
+          cols.tax_id_hmac = b.taxId ? cipher.blindIndex(b.taxId, org) : null;
+        }
+        if (Object.keys(cols).length === 0) return { entity: entityOut(before, false) };
+        const [e] = await tx<
+          EntityRow[]
+        >`UPDATE investing_entities SET ${tx(cols)} WHERE id = ${req.params.id} RETURNING *`;
+        await audit({
+          action: "update",
+          objectType: "investing_entity",
+          objectId: req.params.id,
+          diffs: {
+            ...(b.legalName !== undefined
+              ? { legal_name: { from: before.legal_name, to: b.legalName } }
+              : {}),
+            ...(b.distributionMethod !== undefined ? { distribution_method: b.distributionMethod } : {}),
+            ...(b.taxId !== undefined ? { tax_id: b.taxId ? "changed" : "cleared" } : {}),
+          },
+        });
+        return { entity: entityOut(e!, false) };
+      }),
+  );
+
   /** Reveal a full tax ID. Every reveal writes a read_sensitive audit entry (PLT-04 AC). */
   r.post(
     "/entities/:id/reveal-tax-id",
