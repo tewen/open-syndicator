@@ -19,6 +19,8 @@ import { authRoutes } from "./routes/auth";
 import { crmRoutes } from "./routes/crm";
 import { fundRoutes } from "./routes/funds";
 import { auditRoutes } from "./routes/audit";
+import { publicRoutes, raiseRoutes } from "./routes/raise";
+import { subscriptionRoutes } from "./routes/subscriptions";
 
 export interface AppDeps {
   sql: Sql;
@@ -98,5 +100,8 @@ export async function buildApp({ sql, config, logger = false }: AppDeps): Promis
   await app.register(crmRoutes, { prefix: "/v1" });
   await app.register(fundRoutes, { prefix: "/v1" });
   await app.register(auditRoutes, { prefix: "/v1" });
+  await app.register(raiseRoutes, { prefix: "/v1" });
+  await app.register(subscriptionRoutes, { prefix: "/v1" });
+  await app.register(publicRoutes);
   return app;
 }

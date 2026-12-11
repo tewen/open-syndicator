@@ -12,6 +12,10 @@ export interface Config {
   gpIdleSeconds: number;
   lpIdleSeconds: number;
   absoluteSeconds: number;
+  /** Login attempts per minute per account+IP (spec §6.1 item 10: 5/min). */
+  loginRateLimit: number;
+  /** Public form submissions per minute per IP (10/min). */
+  publicRateLimit: number;
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -38,5 +42,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     gpIdleSeconds: 30 * 60,
     lpIdleSeconds: 60 * 60,
     absoluteSeconds: 12 * 60 * 60,
+    loginRateLimit: Number(env.LOGIN_RATE_LIMIT ?? 5),
+    publicRateLimit: Number(env.PUBLIC_RATE_LIMIT ?? 10),
   };
 }

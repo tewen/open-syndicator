@@ -19,6 +19,7 @@ import {
   SESSION_COOKIE,
   type SessionRow,
   createSession,
+  hashToken,
   markStepUp,
   revokeSession,
   revokeUserSessions,
@@ -61,7 +62,21 @@ const credentialsSchema = z.object({ email: z.email().max(320), password: z.stri
 export async function authRoutes(app: FastifyInstance) {
   const r = app.withTypeProvider<ZodTypeProvider>();
   const { sql, config } = app;
-  const loginLimit = { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } };
+  // Keyed by IP and the submitted email, so one attacker can't lock out every account from one IP
+  // and one account can't be brute-forced from many requests (spec §6.1 item 10).
+  const loginLimit = {
+    config: {
+      rateLimit: {
+        max: config.loginRateLimit,
+        timeWindow: "1 minute",
+        hook: "preHandler" as const,
+        keyGenerator: (req: FastifyRequest) => {
+          const email = (req.body as { email?: unknown } | undefined)?.email;
+          return `${req.ip}|${typeof email === "string" ? email.trim().toLowerCase() : ""}`;
+        },
+      },
+    },
+  };
 
   function setSessionCookie(reply: FastifyReply, token: string) {
     reply.setCookie(SESSION_COOKIE, token, {
@@ -475,6 +490,93 @@ export async function authRoutes(app: FastifyInstance) {
       if (!ok) throw new HttpError(401, "invalid_credentials", "Re-authentication failed");
       await markStepUp(sql, s.id);
       return { ok: true };
+    },
+  );
+
+  // ---- Invitations (LP portal invites and GP teammates) ------------------------------------------
+  r.get(
+    "/auth/invitations/:token",
+    { ...loginLimit, schema: { params: z.object({ token: z.string().min(20).max(100) }) } },
+    async (req) => {
+      const [inv] = await sql<{ email: string; organization_name: string; expired: boolean }[]>`
+        SELECT * FROM os_peek_invitation(${hashToken(req.params.token)})`;
+      if (!inv || inv.expired) throw new HttpError(404, "not_found", "Invitation not found or expired");
+      return { email: inv.email, organizationName: inv.organization_name };
+    },
+  );
+
+  r.post(
+    "/auth/invitations/accept",
+    {
+      ...loginLimit,
+      schema: {
+        body: z.object({
+          token: z.string().min(20).max(100),
+          password: z.string().min(MIN_PASSWORD_LENGTH).max(1024).optional(),
+          displayName: z.string().min(1).max(200).optional(),
+        }),
+      },
+    },
+    async (req, reply) => {
+      const tokenHash = hashToken(req.body.token);
+      const [inv] = await sql<
+        { email: string; expired: boolean }[]
+      >`SELECT * FROM os_peek_invitation(${tokenHash})`;
+      if (!inv || inv.expired) throw new HttpError(404, "not_found", "Invitation not found or expired");
+      let userId: string;
+      if (req.session?.kind === "full") {
+        const [u] = await sql<
+          { id: string; email: string }[]
+        >`SELECT id, email FROM users WHERE id = ${req.session.user_id}`;
+        if (u!.email.trim().toLowerCase() !== inv.email.trim().toLowerCase()) {
+          throw new HttpError(403, "email_mismatch", "This invitation was sent to a different email address");
+        }
+        userId = u!.id;
+      } else {
+        const [existing] =
+          await sql`SELECT id FROM users WHERE email_normalized = lower(btrim(${inv.email}))`;
+        if (existing) throw new HttpError(409, "sign_in_required", "Sign in to accept this invitation");
+        if (!req.body.password) throw badRequest("Choose a password");
+        const [u] = await sql<{ id: string }[]>`
+          INSERT INTO users (email, display_name, password_hash, email_verified_at)
+          VALUES (${inv.email}, ${req.body.displayName ?? null}, ${await hashPassword(req.body.password)}, now()) RETURNING id`;
+        userId = u!.id;
+      }
+      const [accepted] = await sql<
+        { organization_id: string; role: Role }[]
+      >`SELECT * FROM os_accept_invitation(${tokenHash}, ${userId})`;
+      await withTenant(sql, { orgId: accepted!.organization_id, userId }, (tx) =>
+        writeAudit(
+          tx,
+          {
+            organizationId: accepted!.organization_id,
+            actorUserId: userId,
+            ip: req.ip,
+            userAgent: req.headers["user-agent"] ?? null,
+          },
+          {
+            action: "create",
+            objectType: "membership",
+            objectId: userId,
+            diffs: { role: accepted!.role, via: "invitation" },
+          },
+        ),
+      );
+      if (req.session?.kind === "full") {
+        const { token } = await rotateSession(sql, req.session.id, {
+          active_org_id: accepted!.organization_id,
+        });
+        setSessionCookie(reply, token);
+      } else {
+        await startFullSession(req, reply, userId, false);
+        await sql`UPDATE sessions SET active_org_id = ${accepted!.organization_id} WHERE user_id = ${userId} AND revoked_at IS NULL`;
+      }
+      return {
+        ok: true,
+        organizationId: accepted!.organization_id,
+        role: accepted!.role,
+        mfaEnrollmentRequired: isGpRole(accepted!.role),
+      };
     },
   );
 

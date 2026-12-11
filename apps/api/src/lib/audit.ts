@@ -26,6 +26,7 @@ export function maskDiffs(diffs: AuditEvent["diffs"]): Record<string, unknown> {
   if (!diffs) return {};
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(diffs)) {
+    if (v === undefined) continue;
     if (SENSITIVE.test(k)) {
       out[k] = { changed: true, value: "[masked]" };
     } else {

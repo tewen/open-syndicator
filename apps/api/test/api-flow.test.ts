@@ -22,6 +22,7 @@ beforeAll(async () => {
     KEK_BASE64: randomBytes(32).toString("base64"),
     HMAC_KEY_BASE64: randomBytes(32).toString("base64"),
     APP_ORIGIN: "http://localhost:3000",
+    LOGIN_RATE_LIMIT: "1000",
   });
   sql = createPool(config.databaseUrl, { max: 4 });
   app = await buildApp({ sql, config });
