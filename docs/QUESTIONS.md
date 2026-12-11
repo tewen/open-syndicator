@@ -54,3 +54,12 @@ could continue; answer or override any of them and I'll adjust.
 15. **Rounding tie-break across tiers.** Every line item (position × tier) is rounded together with
     the largest remainder method, so line items sum to the total exactly. A position's total can
     therefore differ by a cent from rounding its own exact total. Acceptable?
+
+## NACHA / payments
+
+16. **Bank-specific NACHA options.** The generator follows the general NACHA layout. Banks vary
+    on: immediate origin format (leading blank + routing vs `1`+EIN), whether non-ASCII names
+    should be transliterated (we currently reject them, e.g. "José"), and per-batch vs file-wide
+    trace numbering (file-wide today). Do you have a target bank whose spec we should match?
+17. **Positive-pay layout.** Positive-pay CSV formats differ by bank; we emit a generic layout with
+    a Y/N void flag. Which bank formats matter first?
