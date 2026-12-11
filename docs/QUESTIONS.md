@@ -129,7 +129,6 @@ could continue; answer or override any of them and I'll adjust.
 33. **Existing contacts on import.** A contacts CSV row whose email already exists is counted as
     "existing" and left unchanged (no overwrite). Do you want an "update existing" option, with a
     per-field diff in the dry run?
-34. **Import formats.** Two kinds so far: `contacts` and `positions` (opening cap table with
-    commitment and contributed-to-date, creating contacts and entities as needed). Should
-    historical distributions and contributions (with dates) also be importable, so IRR is right
-    from day one?
+34. ~~Import formats~~ **Answered by the plan:** DATA-01 includes historical contributions and
+    distributions. Added a `ledger` import kind that posts history onto positions that already
+    exist, and rollback restores their cached balances.

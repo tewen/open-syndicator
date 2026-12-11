@@ -128,4 +128,45 @@ describe("imports", () => {
     });
     expect((await gp.c.ok("GET", `/v1/funds/${fund.id}/cap-table`)).positions).toHaveLength(0);
   });
+  it("ledger: imports historical contributions and distributions onto existing positions, and rolls back balances", async () => {
+    const gp = await gpWithMfa(env.app);
+    const { fund } = await gp.c.ok("POST", "/v1/funds", { name: "History Fund" }, 201);
+    await gp.c.ok(
+      "POST",
+      `/v1/funds/${fund.id}/classes`,
+      { name: "A", unitPriceCents: "100", classOwnershipPct: "1" },
+      201,
+    );
+    await gp.c.ok(
+      "POST",
+      "/v1/imports",
+      {
+        kind: "positions",
+        dryRun: false,
+        csv: "email,first_name,last_name,entity_name,tax_id,fund,class,commitment,contributed,effective_date\npat@example.test,Pat,Lee,Pat Lee,123-45-6789,History Fund,A,100000,0,2022-01-01",
+      },
+      201,
+    );
+    const csv = [
+      "tax_id,email,entity_name,fund,class,type,date,amount,method",
+      "123456789,,,History Fund,A,contribution,2022-01-15,60000,wire",
+      ",pat@example.test,Pat Lee,History Fund,A,return_of_capital,2023-12-31,5000,ach",
+      ",pat@example.test,Pat Lee,History Fund,A,profit,2023-12-31,1200.50,ach",
+      "999-99-9999,,,History Fund,A,contribution,2022-01-15,1,wire",
+    ].join("\n");
+    const dry = await gp.c.call("POST", "/v1/imports", { kind: "ledger", csv, dryRun: true });
+    expect(dry.json().errors).toEqual([
+      { row: 4, field: null, message: "No matching position (import positions first)" },
+    ]);
+
+    const ok = csv.split("\n").slice(0, 4).join("\n");
+    const commit = await gp.c.ok("POST", "/v1/imports", { kind: "ledger", csv: ok, dryRun: false }, 201);
+    expect(commit.create.ledger).toBe(3);
+    const cap = await gp.c.ok("GET", `/v1/funds/${fund.id}/cap-table`);
+    expect(cap.positions[0]).toMatchObject({ contributedCents: "6000000", unfundedCents: "4000000" });
+
+    await gp.c.ok("POST", `/v1/imports/${commit.batchId}/rollback`);
+    const after = await gp.c.ok("GET", `/v1/funds/${fund.id}/cap-table`);
+    expect(after.positions[0]).toMatchObject({ contributedCents: "0", unfundedCents: "10000000" });
+  });
 });

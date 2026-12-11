@@ -42,8 +42,23 @@ const POSITION_FIELDS = [
   "contributed",
   "effective_date",
 ] as const;
+/** Historical activity against positions that already exist (import positions first). */
+const LEDGER_FIELDS = [
+  "email",
+  "entity_name",
+  "tax_id",
+  "fund",
+  "class",
+  "type",
+  "date",
+  "amount",
+  "method",
+  "memo",
+] as const;
+const LEDGER_TYPES = ["contribution", "return_of_capital", "pref_paid", "profit"];
 const REQUIRED: Record<Kind, readonly string[]> = {
   contacts: ["first_name", "last_name"],
+  ledger: ["fund", "class", "type", "date", "amount"],
   positions: [
     "email",
     "first_name",
@@ -57,7 +72,7 @@ const REQUIRED: Record<Kind, readonly string[]> = {
 };
 const ENTITY_TYPES = ["individual", "joint", "llc", "lp", "corporation", "trust", "ira", "sdira", "other"];
 const STATUSES = ["lead", "prospect", "investor", "inactive"];
-type Kind = "contacts" | "positions";
+type Kind = "contacts" | "positions" | "ledger";
 
 interface RowError {
   row: number; // 1-based data row (header is row 0)
@@ -67,7 +82,7 @@ interface RowError {
 
 interface Plan {
   rows: number;
-  create: { contacts: number; entities: number; positions: number };
+  create: { contacts: number; entities: number; positions: number; ledger: number };
   existing: { contacts: number; entities: number };
   errors: RowError[];
   warnings: string[];
@@ -91,7 +106,7 @@ async function runImport(
 ): Promise<Plan> {
   const plan: Plan = {
     rows: records.length,
-    create: { contacts: 0, entities: 0, positions: 0 },
+    create: { contacts: 0, entities: 0, positions: 0, ledger: 0 },
     existing: { contacts: 0, entities: 0 },
     errors: [],
     warnings: [],
@@ -168,6 +183,61 @@ async function runImport(
       }
       if (r.status) r.status = r.status.toLowerCase();
       await resolveContact(row, r);
+      continue;
+    }
+
+    if (kind === "ledger") {
+      const ltype = (r.type ?? "").toLowerCase();
+      if (r.type && !LEDGER_TYPES.includes(ltype))
+        err(row, "type", `Must be one of ${LEDGER_TYPES.join(", ")}`);
+      if (r.date && !isDate(r.date)) err(row, "date", "Use YYYY-MM-DD");
+      if (!r.tax_id && !(r.email && r.entity_name))
+        err(row, "tax_id", "Give tax_id, or email and entity_name, to identify the investor");
+      if (r.tax_id && !isValidTaxId(r.tax_id)) err(row, "tax_id", "Invalid SSN/EIN");
+      let amount = 0n;
+      try {
+        amount = r.amount ? parseDollars(r.amount) : 0n;
+        if (amount <= 0n) err(row, "amount", "Must be positive");
+      } catch {
+        err(row, "amount", "Invalid amount");
+      }
+      const lFund = r.fund ? funds.get(r.fund.toLowerCase()) : undefined;
+      if (r.fund && !lFund) err(row, "fund", `No fund named "${r.fund}"`);
+      const lCls = lFund
+        ? classes.find((c) => c.fund_id === lFund && c.name.toLowerCase() === (r.class ?? "").toLowerCase())
+        : undefined;
+      if (lFund && r.class && !lCls) err(row, "class", `No class "${r.class}" in ${r.fund}`);
+      if (plan.errors.length > before || !lCls) continue;
+      const positions = r.tax_id
+        ? await tx<{ id: string; commitment_cents: bigint }[]>`
+            SELECT p.id, p.commitment_cents FROM positions p JOIN investing_entities e ON e.id = p.entity_id
+            WHERE e.tax_id_hmac = ${cipher.blindIndex(r.tax_id, org)} AND p.class_id = ${lCls.id} ORDER BY p.effective_date, p.id`
+        : await tx<{ id: string; commitment_cents: bigint }[]>`
+            SELECT DISTINCT p.id, p.commitment_cents, p.effective_date FROM positions p
+            JOIN investing_entities e ON e.id = p.entity_id JOIN contact_entity_roles cr ON cr.entity_id = e.id
+            JOIN contacts c ON c.id = cr.contact_id
+            WHERE c.email_normalized = ${r.email!.toLowerCase()} AND lower(e.legal_name) = ${r.entity_name!.toLowerCase()}
+              AND p.class_id = ${lCls.id} ORDER BY p.effective_date, p.id`;
+      if (positions.length === 0) {
+        err(row, null, "No matching position (import positions first)");
+        continue;
+      }
+      if (positions.length > 1)
+        plan.warnings.push(
+          `Row ${row}: investor has ${positions.length} positions in this class; used the earliest`,
+        );
+      plan.create.ledger++;
+      if (batchId) {
+        const posId = positions[0]!.id;
+        await tx`INSERT INTO position_ledger_entries (organization_id, position_id, kind, effective_date, amount_cents, method, source_type,
+                                                      source_id, import_batch_id, memo, created_by)
+                 VALUES (${org}, ${posId}, ${ltype}, ${r.date!}, ${amount.toString()}, ${r.method || null}, 'import', ${batchId}, ${batchId},
+                         ${r.memo || "Imported history"}, ${p.userId})`;
+        if (ltype === "contribution") {
+          await tx`UPDATE positions SET contributed_cents = contributed_cents + ${amount.toString()},
+                   unfunded_cents = greatest(unfunded_cents - ${amount.toString()}, 0) WHERE id = ${posId}`;
+        }
+      }
       continue;
     }
 
@@ -268,7 +338,7 @@ export async function importRoutes(app: FastifyInstance) {
       bodyLimit: MAX_CSV_BYTES + 64 * 1024,
       schema: {
         body: z.object({
-          kind: z.enum(["contacts", "positions"]),
+          kind: z.enum(["contacts", "positions", "ledger"]),
           csv: z.string().min(1).max(MAX_CSV_BYTES),
           mapping: z.record(z.string(), z.string().max(100)).optional(),
           dryRun: z.boolean().default(true),
@@ -284,7 +354,8 @@ export async function importRoutes(app: FastifyInstance) {
         throw badRequest(`Couldn't parse the CSV: ${(e as Error).message}`);
       }
       if (rows.length - 1 > MAX_ROWS) throw badRequest(`Too many rows (max ${MAX_ROWS})`);
-      const fields = kind === "contacts" ? CONTACT_FIELDS : POSITION_FIELDS;
+      const fields =
+        kind === "contacts" ? CONTACT_FIELDS : kind === "ledger" ? LEDGER_FIELDS : POSITION_FIELDS;
       const { records, unknownHeaders, missing } = toRecords(rows, fields, mapping);
       const missingRequired = REQUIRED[kind].filter((f) => missing.includes(f));
       if (missingRequired.length) throw badRequest(`Missing required columns: ${missingRequired.join(", ")}`);
