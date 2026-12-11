@@ -1,0 +1,56 @@
+# Open questions for the maintainer
+
+Questions that came up while building the POC. Each one has the **default I went with** so work
+could continue; answer or override any of them and I'll adjust.
+
+## Licensing and legal
+
+1. **CLA steward entity.** `CLA.md` uses the placeholder `[PROJECT STEWARD]`. Which legal entity
+   (or individual) should hold contributor grants and offer commercial licenses?
+   _Default: placeholder left in place; CLA marked DRAFT._
+2. **CLA review.** The CLA is my draft, modeled on the Apache ICLA structure, with an explicit
+   grant to relicense under commercial terms. Do you want counsel to review it before the repo
+   goes public, and do you also want a Corporate CLA?
+   _Default: individual CLA only, marked DRAFT._
+3. **CLA bot.** I wired up `contributor-assistant/github-action` (signatures stored on a
+   `cla-signatures` branch). OK, or would you prefer the hosted cla-assistant.io app or a DCO?
+4. **PROJECT_PLAN.pdf.** I added it to `.gitignore` rather than committing it, because it names
+   competitors and quotes their reviews and pricing. Should it (or a scrubbed version) live in the
+   repo?
+5. **Copyright headers.** Do you want an SPDX header (`// SPDX-License-Identifier: AGPL-3.0-only`)
+   in every source file? _Default: no per-file headers yet; license is declared in package.json._
+
+## Product and naming
+
+6. **Product name.** Is "open-syndicator" the product name too, or just the repo name?
+7. **Package scope.** Internal workspace packages are named `@os/*`. Will anything be published to
+   npm (would need a real scope)? _Default: private, unpublished._
+
+## Stack (spec §7 option A)
+
+8. **ORM.** The spec allows Drizzle or Prisma. _Default: Drizzle_, because RLS, `SET LOCAL`,
+   partitioning and append-only grants need plain SQL migrations, which Drizzle handles cleanly.
+9. **API framework.** Fastify or NestJS. _Default: Fastify_ (lighter, first-class OpenAPI via
+   schemas).
+10. **Node/TypeScript versions.** Node 24, TypeScript 6.0 (TypeScript 7 isn't supported by
+    typescript-eslint yet).
+
+## Finance engine
+
+11. **IRR hurdle solving.** The spec says to solve tier boundaries by bisection with a $0.01
+    tolerance. At a fixed hurdle rate, NPV is linear in the final cash flow, so I solve it exactly
+    in closed form (`X = −Σ CF_k·(1+r)^t_k`). That's at least as accurate. OK?
+12. **Pro-rata ROC.** In `pro_rata` mode, return of capital is split by contributed capital, so
+    an investor who already had capital returned can receive more than their remaining capital.
+    `individual` mode caps each investor at their own need. Which default do you want for new
+    plans? _Default: `pro_rata` (matches spec W5); the UI will recommend `individual` for ROC and
+    pref._
+13. **Catch-up base.** The catch-up computes the GP's target share over cumulative LP profit
+    (pref + profit tiers, this run plus history) and GP promote (history passed in). Management
+    fees are excluded. Correct for your deals?
+14. **Compounding anchor.** Compounding dates are anniversaries of the accrual start (the first
+    contribution or the tier's start-date override), not calendar quarter or year ends. Should
+    calendar-period compounding be an option?
+15. **Rounding tie-break across tiers.** Every line item (position × tier) is rounded together with
+    the largest remainder method, so line items sum to the total exactly. A position's total can
+    therefore differ by a cent from rounding its own exact total. Acceptable?
