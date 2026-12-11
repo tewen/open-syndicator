@@ -125,3 +125,84 @@ export async function fundAndOffering(
   );
   return { fund, cls, offering };
 }
+
+/** Seed a fund with one class (100%) and positions through the real subscription flow. */
+export async function seedFund(
+  env: TestEnv,
+  gp: Client,
+  commitments: { name: string; amountCents: string; fundedCents: string; date: string }[],
+) {
+  const { fund } = await gp.ok("POST", "/v1/funds", { name: "Fund" }, 201);
+  const { class: cls } = await gp.ok(
+    "POST",
+    `/v1/funds/${fund.id}/classes`,
+    { name: "A", unitPriceCents: "100", classOwnershipPct: "1" },
+    201,
+  );
+  const { offering } = await gp.ok(
+    "POST",
+    "/v1/offerings",
+    { fundId: fund.id, slug: uniq("o"), name: "O", status: "private" },
+    201,
+  );
+  const positions: Record<
+    string,
+    { entityId: string; positionId: string; contactId: string; email: string }
+  > = {};
+  for (const c of commitments) {
+    const { contact } = await gp.ok(
+      "POST",
+      "/v1/contacts",
+      { firstName: c.name, lastName: "LP", email: `${uniq(c.name)}@example.test`, isSophisticated: true },
+      201,
+    );
+    const { entity } = await gp.ok(
+      "POST",
+      "/v1/entities",
+      { type: "individual", legalName: `${c.name} LP`, contactId: contact.id },
+      201,
+    );
+    await gp.ok("PATCH", `/v1/contacts/${contact.id}`, { status: "investor" });
+    const { subscriptionId } = await gp.ok(
+      "POST",
+      "/v1/subscriptions",
+      {
+        offeringId: offering.id,
+        contactId: contact.id,
+        entityId: entity.id,
+        classId: cls.id,
+        amountCents: c.amountCents,
+      },
+      201,
+    );
+    // Drive the GP side directly (the LP e-sign path is covered in raise-flow.test.ts).
+    await forceSigned(gp, subscriptionId);
+    await gp.ok("POST", `/v1/subscriptions/${subscriptionId}/transition`, { to: "countersigned" });
+    await gp.ok("POST", `/v1/subscriptions/${subscriptionId}/transition`, { to: "funding_pending" });
+    await gp.ok("POST", `/v1/subscriptions/${subscriptionId}/transition`, {
+      to: "funded",
+      fundedCents: c.fundedCents,
+    });
+    const acc = await gp.ok("POST", `/v1/subscriptions/${subscriptionId}/transition`, {
+      to: "accepted",
+      effectiveDate: c.date,
+    });
+    positions[c.name] = {
+      entityId: entity.id,
+      positionId: acc.subscription.positionId,
+      contactId: contact.id,
+      email: contact.email,
+    };
+  }
+  return { fund, cls, positions };
+}
+
+/** Move an invited subscription to signed as the LP would, using owner SQL (test shortcut). */
+export async function forceSigned(_gp: Client, subscriptionId: string) {
+  const owner = createPool(process.env.TEST_DATABASE_OWNER_URL!, { max: 1 });
+  await owner`UPDATE subscriptions SET status = 'signed', signed_at = now(), accreditation_method = 'self_cert', document_sha256 = '\\x00'
+              WHERE id = ${subscriptionId}`;
+  await owner`UPDATE investing_entities SET accreditation_status = 'self_certified'
+              WHERE id = (SELECT entity_id FROM commitments WHERE id = (SELECT commitment_id FROM subscriptions WHERE id = ${subscriptionId}))`;
+  await owner.end();
+}

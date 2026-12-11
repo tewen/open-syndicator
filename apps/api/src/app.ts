@@ -23,6 +23,7 @@ import { publicRoutes, raiseRoutes } from "./routes/raise";
 import { subscriptionRoutes } from "./routes/subscriptions";
 import { capitalCallRoutes } from "./routes/capitalCalls";
 import { distributionRoutes } from "./routes/distributions";
+import { portalRoutes } from "./routes/portal";
 import { type BankVault, DevBankVault } from "./integrations/bankVault";
 
 export interface AppDeps {
@@ -109,6 +110,7 @@ export async function buildApp({ sql, config, logger = false, vault }: AppDeps):
   await app.register(subscriptionRoutes, { prefix: "/v1" });
   await app.register(capitalCallRoutes, { prefix: "/v1" });
   await app.register(distributionRoutes, { prefix: "/v1", vault: vault ?? new DevBankVault() });
+  await app.register(portalRoutes, { prefix: "/v1" });
   await app.register(publicRoutes);
   return app;
 }
