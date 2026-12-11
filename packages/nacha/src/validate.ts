@@ -65,7 +65,8 @@ export function validateNachaFile(text: string): NachaValidationResult {
 
   // --- per-record checks: length and character set --------------------------------
   lines.forEach((line, i) => {
-    if (line.length !== RECORD_LENGTH) err(i + 1, `record is ${line.length} characters, expected ${RECORD_LENGTH}`);
+    if (line.length !== RECORD_LENGTH)
+      err(i + 1, `record is ${line.length} characters, expected ${RECORD_LENGTH}`);
     if (!isNachaAllowedText(line)) err(i + 1, "record contains characters outside the NACHA allowed set");
   });
 
@@ -98,7 +99,13 @@ export function validateNachaFile(text: string): NachaValidationResult {
     return { ok: false, errors };
   }
 
-  const fileTotals = { batchCount: 0, entryAddendaCount: 0, rdfiPrefixes: [] as string[], debit: 0n, credit: 0n };
+  const fileTotals = {
+    batchCount: 0,
+    entryAddendaCount: 0,
+    rdfiPrefixes: [] as string[],
+    debit: 0n,
+    credit: 0n,
+  };
   let batch: BatchAccumulator | null = null;
   let previousBatchNumber = 0n;
 
@@ -162,7 +169,8 @@ export function validateNachaFile(text: string): NachaValidationResult {
         } else {
           batch.addendaSeen += 1;
           const seq = readField(line, ADDENDA.addendaSequenceNumber);
-          if (seq !== String(batch.addendaSeen).padStart(4, "0")) err(lineNo, "addenda sequence number out of order");
+          if (seq !== String(batch.addendaSeen).padStart(4, "0"))
+            err(lineNo, "addenda sequence number out of order");
           if (readField(line, ADDENDA.entryDetailSequenceNumber) !== batch.lastEntrySequence) {
             err(lineNo, "addenda entry detail sequence number does not match its entry's trace number");
           }
@@ -209,7 +217,8 @@ export function validateNachaFile(text: string): NachaValidationResult {
   const expectNum = (spec: FieldSpec, expected: bigint | number, label: string) => {
     const raw = readField(fc, spec);
     if (!/^\d+$/.test(raw)) return err(fcLine, `file control ${label} is not numeric`);
-    if (BigInt(raw) !== BigInt(expected)) err(fcLine, `file control ${label} is ${BigInt(raw)}, expected ${expected}`);
+    if (BigInt(raw) !== BigInt(expected))
+      err(fcLine, `file control ${label} is ${BigInt(raw)}, expected ${expected}`);
   };
   expectNum(FILE_CONTROL.batchCount, fileTotals.batchCount, "batch count");
   expectNum(FILE_CONTROL.blockCount, Math.ceil(lines.length / BLOCKING_FACTOR), "block count");
@@ -267,12 +276,14 @@ function validateEntry(line: string, lineNo: number, batch: BatchAccumulator, er
   const check = readField(line, ENTRY_DETAIL.checkDigit);
   if (/^\d{8}$/.test(rdfi)) {
     batch.rdfiPrefixes.push(rdfi);
-    if (!isValidRoutingNumber(rdfi + check)) err(lineNo, "receiving DFI routing number fails the ABA check digit");
+    if (!isValidRoutingNumber(rdfi + check))
+      err(lineNo, "receiving DFI routing number fails the ABA check digit");
   } else {
     err(lineNo, "receiving DFI identification must be 8 digits");
   }
 
-  if (readField(line, ENTRY_DETAIL.dfiAccountNumber).trim() === "") err(lineNo, "DFI account number is blank");
+  if (readField(line, ENTRY_DETAIL.dfiAccountNumber).trim() === "")
+    err(lineNo, "DFI account number is blank");
 
   if (checkNumeric(line, lineNo, ENTRY_DETAIL.amount, "amount", err)) {
     const amount = BigInt(readField(line, ENTRY_DETAIL.amount));
@@ -287,7 +298,8 @@ function validateEntry(line: string, lineNo: number, batch: BatchAccumulator, er
 
   if (checkNumeric(line, lineNo, ENTRY_DETAIL.traceNumber, "trace number", err)) {
     const trace = readField(line, ENTRY_DETAIL.traceNumber);
-    if (trace.slice(0, 8) !== batch.odfi) err(lineNo, "trace number must start with the batch's originating DFI id");
+    if (trace.slice(0, 8) !== batch.odfi)
+      err(lineNo, "trace number must start with the batch's originating DFI id");
     const traceValue = BigInt(trace);
     if (traceValue <= batch.lastTrace) err(lineNo, "trace numbers must be ascending within a batch");
     batch.lastTrace = traceValue;
@@ -299,10 +311,12 @@ function validateBatchControl(line: string, lineNo: number, batch: BatchAccumula
   const expectNum = (spec: FieldSpec, expected: bigint | number, label: string) => {
     const raw = readField(line, spec);
     if (!/^\d+$/.test(raw)) return err(lineNo, `batch control ${label} is not numeric`);
-    if (BigInt(raw) !== BigInt(expected)) err(lineNo, `batch control ${label} is ${BigInt(raw)}, expected ${expected}`);
+    if (BigInt(raw) !== BigInt(expected))
+      err(lineNo, `batch control ${label} is ${BigInt(raw)}, expected ${expected}`);
   };
   const expectEq = (spec: FieldSpec, expected: string, label: string) => {
-    if (readField(line, spec) !== expected) err(lineNo, `batch control ${label} does not match the batch header`);
+    if (readField(line, spec) !== expected)
+      err(lineNo, `batch control ${label} does not match the batch header`);
   };
 
   expectEq(BATCH_CONTROL.serviceClassCode, batch.serviceClassCode, "service class code");

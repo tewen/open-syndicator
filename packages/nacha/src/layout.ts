@@ -144,13 +144,20 @@ export function readField(line: string, spec: FieldSpec): string {
  * Concatenate already-formatted field values into a record. Throws if any
  * value has the wrong width; this is an internal invariant, not input validation.
  */
-export function composeRecord<L extends Layout>(layout: L, values: { readonly [K in keyof L]: string }): string {
-  const keys = (Object.keys(layout) as (keyof L & string)[]).sort((a, b) => layout[a]!.start - layout[b]!.start);
+export function composeRecord<L extends Layout>(
+  layout: L,
+  values: { readonly [K in keyof L]: string },
+): string {
+  const keys = (Object.keys(layout) as (keyof L & string)[]).sort(
+    (a, b) => layout[a]!.start - layout[b]!.start,
+  );
   let record = "";
   for (const key of keys) {
     const value = values[key];
     if (value.length !== layout[key]!.length) {
-      throw new Error(`internal: field ${key} formatted to ${value.length} chars, expected ${layout[key]!.length}`);
+      throw new Error(
+        `internal: field ${key} formatted to ${value.length} chars, expected ${layout[key]!.length}`,
+      );
     }
     record += value;
   }

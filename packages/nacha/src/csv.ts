@@ -114,7 +114,14 @@ export interface PositivePayCheck {
   void?: boolean;
 }
 
-export const POSITIVE_PAY_COLUMNS = ["account_number", "check_number", "issue_date", "amount", "payee_name", "void"] as const;
+export const POSITIVE_PAY_COLUMNS = [
+  "account_number",
+  "check_number",
+  "issue_date",
+  "amount",
+  "payee_name",
+  "void",
+] as const;
 
 /**
  * Build a check positive-pay CSV. Pure: account numbers are taken as input and
@@ -156,16 +163,35 @@ export interface PaymentRegisterRow {
   date: string;
 }
 
-export const PAYMENT_REGISTER_COLUMNS = ["id", "payee_name", "method", "amount", "status", "provider_ref", "date"] as const;
+export const PAYMENT_REGISTER_COLUMNS = [
+  "id",
+  "payee_name",
+  "method",
+  "amount",
+  "status",
+  "provider_ref",
+  "date",
+] as const;
 
-export function buildPaymentRegisterCsv(payments: readonly PaymentRegisterRow[], options: CsvOptions = {}): string {
+export function buildPaymentRegisterCsv(
+  payments: readonly PaymentRegisterRow[],
+  options: CsvOptions = {},
+): string {
   const rows = payments.map((pay, i): Cell[] => {
     const p = `payments[${i}]`;
     if (!(PAYMENT_METHODS as readonly string[]).includes(pay.method)) {
-      throw new CsvExportError("INVALID_INPUT", `${p}.method`, `must be one of ${PAYMENT_METHODS.join(", ")}`);
+      throw new CsvExportError(
+        "INVALID_INPUT",
+        `${p}.method`,
+        `must be one of ${PAYMENT_METHODS.join(", ")}`,
+      );
     }
     if (!(PAYMENT_STATUSES as readonly string[]).includes(pay.status)) {
-      throw new CsvExportError("INVALID_INPUT", `${p}.status`, `must be one of ${PAYMENT_STATUSES.join(", ")}`);
+      throw new CsvExportError(
+        "INVALID_INPUT",
+        `${p}.status`,
+        `must be one of ${PAYMENT_STATUSES.join(", ")}`,
+      );
     }
     return [
       { text: requireString(pay.id, `${p}.id`) },

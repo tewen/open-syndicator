@@ -36,7 +36,11 @@ describe("5.1 Preferred return", () => {
 
   it("W2: two years simple = $16,000; annual compounding = $16,640", () => {
     const contrib = { date: "2025-01-01", kind: "contribution" as const, amount: $(100_000) };
-    const simple = accruePref([contrib], { rate: "0.08", compounding: "none", dayCount: "act365" }, "2027-01-01");
+    const simple = accruePref(
+      [contrib],
+      { rate: "0.08", compounding: "none", dayCount: "act365" },
+      "2027-01-01",
+    );
     expect(simple.unpaidPref.toString()).toBe($(16_000).toString());
     const compound = accruePref(
       [contrib],
@@ -47,7 +51,12 @@ describe("5.1 Preferred return", () => {
   });
 });
 
-const lp = (id: string, classId: string, amount: number, effectiveDate = "2025-01-01"): WaterfallPosition => ({
+const lp = (
+  id: string,
+  classId: string,
+  amount: number,
+  effectiveDate = "2025-01-01",
+): WaterfallPosition => ({
   id,
   classId,
   effectiveDate,
@@ -170,7 +179,11 @@ describe("5.1 Waterfall", () => {
     expect(allocateProRata($(100), [new D(1), new D(1), new D(1)])).toEqual([3334n, 3333n, 3333n]);
     const r = runWaterfall({
       tiers: [{ id: "all", type: "pro_rata", classes: ["A"] }],
-      positions: [lp("c", "A", 1, "2025-03-01"), lp("b", "A", 1, "2025-02-01"), lp("a", "A", 1, "2025-02-01")],
+      positions: [
+        lp("c", "A", 1, "2025-03-01"),
+        lp("b", "A", 1, "2025-02-01"),
+        lp("a", "A", 1, "2025-02-01"),
+      ],
       date: "2026-01-01",
       amount: $(100),
     });
@@ -243,12 +256,21 @@ describe("5.4 Investor performance metrics", () => {
       { date: "2027-01-01", amount: $(110_000) },
     ]);
     expect(irr!.toDecimalPlaces(6).toString()).toBe("0.1");
-    expect(performance({ contributedCents: $(100_000), distributedCents: $(120_000), navCents: 0n })
-      .equityMultiple!.toFixed(2)).toBe("1.20");
+    expect(
+      performance({
+        contributedCents: $(100_000),
+        distributedCents: $(120_000),
+        navCents: 0n,
+      }).equityMultiple!.toFixed(2),
+    ).toBe("1.20");
   });
 
   it("M2: paid-in 1,000,000; distributions 300,000; NAV 900,000 → DPI 0.30, RVPI 0.90, TVPI 1.20", () => {
-    const p = performance({ contributedCents: $(1_000_000), distributedCents: $(300_000), navCents: $(900_000) });
+    const p = performance({
+      contributedCents: $(1_000_000),
+      distributedCents: $(300_000),
+      navCents: $(900_000),
+    });
     expect(p.dpi!.toFixed(2)).toBe("0.30");
     expect(p.rvpi!.toFixed(2)).toBe("0.90");
     expect(p.tvpi!.toFixed(2)).toBe("1.20");

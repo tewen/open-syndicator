@@ -9,7 +9,10 @@ export default tseslint.config(
     rules: {
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
       // Money must never be a JS float. Flag parseFloat as a reminder to use Decimal/bigint.
-      "no-restricted-globals": ["error", { name: "parseFloat", message: "Use decimal.js or bigint cents for money." }],
+      "no-restricted-globals": [
+        "error",
+        { name: "parseFloat", message: "Use decimal.js or bigint cents for money." },
+      ],
     },
   },
 );

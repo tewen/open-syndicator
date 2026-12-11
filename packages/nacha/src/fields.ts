@@ -33,7 +33,8 @@ export function isValidRoutingNumber(routing: string): boolean {
 
 /** Compute the check digit (9th digit) for an 8-digit routing prefix. */
 export function routingCheckDigit(prefix8: string): string {
-  if (!/^\d{8}$/.test(prefix8)) throw new NachaError("INVALID_ROUTING_NUMBER", "routing", "prefix must be 8 digits");
+  if (!/^\d{8}$/.test(prefix8))
+    throw new NachaError("INVALID_ROUTING_NUMBER", "routing", "prefix must be 8 digits");
   const weights = [3, 7, 1, 3, 7, 1, 3, 7];
   let sum = 0;
   for (let i = 0; i < 8; i++) sum += Number(prefix8[i]) * weights[i]!;
@@ -86,12 +87,21 @@ export interface AlphaOptions {
 }
 
 /** Alphanumeric field: uppercased, left-justified, space-filled. */
-export function alpha(value: string | undefined, width: number, field: string, opts: AlphaOptions = {}): string {
+export function alpha(
+  value: string | undefined,
+  width: number,
+  field: string,
+  opts: AlphaOptions = {},
+): string {
   const raw = value ?? "";
   if (typeof raw !== "string") throw new NachaError("INVALID_INPUT", field, "expected a string");
   if (!isNachaAllowedText(raw)) {
     const detail = opts.sensitive ? "" : ` (${JSON.stringify(raw)})`;
-    throw new NachaError("INVALID_CHARACTER", field, `contains characters outside the NACHA allowed set${detail}`);
+    throw new NachaError(
+      "INVALID_CHARACTER",
+      field,
+      `contains characters outside the NACHA allowed set${detail}`,
+    );
   }
   let text = raw.toUpperCase();
   if (text.length > width) {

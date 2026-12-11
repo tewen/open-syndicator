@@ -113,5 +113,9 @@ export function accruePref(events: readonly PrefEvent[], terms: PrefTerms, asOf:
   }
   accrueTo(asOf);
 
-  return { unreturnedCapital: capital, unpaidPref: compoundedPref.plus(periodPref), accruedToDate: accruedTotal };
+  return {
+    unreturnedCapital: capital,
+    unpaidPref: compoundedPref.plus(periodPref),
+    accruedToDate: accruedTotal,
+  };
 }

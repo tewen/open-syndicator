@@ -38,7 +38,9 @@ describe("CSV escaping", () => {
   });
 
   it("guards formula injection", () => {
-    expect(guardFormula("=HYPERLINK(\"http://example.invalid\")")).toBe("'=HYPERLINK(\"http://example.invalid\")");
+    expect(guardFormula('=HYPERLINK("http://example.invalid")')).toBe(
+      '\'=HYPERLINK("http://example.invalid")',
+    );
     expect(guardFormula("+1")).toBe("'+1");
     expect(guardFormula("-1")).toBe("'-1");
     expect(guardFormula("@SUM(A1)")).toBe("'@SUM(A1)");
@@ -55,7 +57,13 @@ describe("CSV escaping", () => {
 describe("buildPositivePayCsv", () => {
   it("builds rows with header, dollars, and void flag", () => {
     const csv = buildPositivePayCsv([
-      { accountNumber: "4321", checkNumber: "1001", issueDate: "2026-12-15", amountCents: 150000, payeeName: "Test Investor One" },
+      {
+        accountNumber: "4321",
+        checkNumber: "1001",
+        issueDate: "2026-12-15",
+        amountCents: 150000,
+        payeeName: "Test Investor One",
+      },
       {
         accountNumber: "4321",
         checkNumber: "1002",
@@ -64,7 +72,13 @@ describe("buildPositivePayCsv", () => {
         payeeName: "=cmd|' /C calc'!A0",
         void: true,
       },
-      { accountNumber: "4321", checkNumber: "1003", issueDate: "2026-12-16", amountCents: 1n, payeeName: 'Doe, "Fake" Jane' },
+      {
+        accountNumber: "4321",
+        checkNumber: "1003",
+        issueDate: "2026-12-16",
+        amountCents: 1n,
+        payeeName: 'Doe, "Fake" Jane',
+      },
     ]);
     expect(csv).toBe(
       [
@@ -79,14 +93,28 @@ describe("buildPositivePayCsv", () => {
 
   it("supports LF and no header", () => {
     const csv = buildPositivePayCsv(
-      [{ accountNumber: "4321", checkNumber: "7", issueDate: "2026-01-02", amountCents: 100, payeeName: "Sample Payee" }],
+      [
+        {
+          accountNumber: "4321",
+          checkNumber: "7",
+          issueDate: "2026-01-02",
+          amountCents: 100,
+          payeeName: "Sample Payee",
+        },
+      ],
       { lineSeparator: "\n", includeHeader: false },
     );
     expect(csv).toBe("4321,7,2026-01-02,1.00,Sample Payee,N\n");
   });
 
   it("rejects bad dates and amounts", () => {
-    const base = { accountNumber: "4321", checkNumber: "7", issueDate: "2026-01-02", amountCents: 100, payeeName: "X" };
+    const base = {
+      accountNumber: "4321",
+      checkNumber: "7",
+      issueDate: "2026-01-02",
+      amountCents: 100,
+      payeeName: "X",
+    };
     expect(() => buildPositivePayCsv([{ ...base, issueDate: "01/02/2026" }])).toThrow(/issueDate/);
     expect(() => buildPositivePayCsv([{ ...base, amountCents: 1.25 }])).toThrow(CsvExportError);
     expect(() => buildPositivePayCsv([{ ...base, amountCents: -5 }])).toThrow(/negative/);
@@ -97,9 +125,32 @@ describe("buildPaymentRegisterCsv", () => {
   it("builds rows with escaping and empty provider refs", () => {
     const csv = buildPaymentRegisterCsv(
       [
-        { id: "pay_1", payeeName: "Test Investor One", method: "ach", amountCents: 250050, status: "success", providerRef: "tr_123", date: "2026-12-15" },
-        { id: "pay_2", payeeName: "@Fake Holdings, LLC", method: "check", amountCents: 100, status: "mailed", providerRef: null, date: "2026-12-15" },
-        { id: "pay_3", payeeName: "Sample Trust", method: "wire", amountCents: 123456789, status: "pending", date: "2026-12-16" },
+        {
+          id: "pay_1",
+          payeeName: "Test Investor One",
+          method: "ach",
+          amountCents: 250050,
+          status: "success",
+          providerRef: "tr_123",
+          date: "2026-12-15",
+        },
+        {
+          id: "pay_2",
+          payeeName: "@Fake Holdings, LLC",
+          method: "check",
+          amountCents: 100,
+          status: "mailed",
+          providerRef: null,
+          date: "2026-12-15",
+        },
+        {
+          id: "pay_3",
+          payeeName: "Sample Trust",
+          method: "wire",
+          amountCents: 123456789,
+          status: "pending",
+          date: "2026-12-16",
+        },
       ],
       { lineSeparator: "\n" },
     );
@@ -107,7 +158,7 @@ describe("buildPaymentRegisterCsv", () => {
       [
         "id,payee_name,method,amount,status,provider_ref,date",
         "pay_1,Test Investor One,ach,2500.50,success,tr_123,2026-12-15",
-        "pay_2,\"'@Fake Holdings, LLC\",check,1.00,mailed,,2026-12-15",
+        'pay_2,"\'@Fake Holdings, LLC",check,1.00,mailed,,2026-12-15',
         "pay_3,Sample Trust,wire,1234567.89,pending,,2026-12-16",
         "",
       ].join("\n"),
@@ -115,7 +166,14 @@ describe("buildPaymentRegisterCsv", () => {
   });
 
   it("rejects unknown methods and statuses", () => {
-    const base = { id: "p", payeeName: "X", method: "ach", amountCents: 1, status: "pending", date: "2026-12-15" } as const;
+    const base = {
+      id: "p",
+      payeeName: "X",
+      method: "ach",
+      amountCents: 1,
+      status: "pending",
+      date: "2026-12-15",
+    } as const;
     expect(() => buildPaymentRegisterCsv([{ ...base, method: "crypto" as never }])).toThrow(/method/);
     expect(() => buildPaymentRegisterCsv([{ ...base, status: "done" as never }])).toThrow(/status/);
   });

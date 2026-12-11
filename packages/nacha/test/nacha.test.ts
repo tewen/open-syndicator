@@ -94,8 +94,10 @@ describe("buildNachaFile: known-good 1-batch PPD credit file", () => {
         "094" + // record size
         "10" + // blocking factor
         "1" + // format code
-        "FAKE BANK NA" + sp(11) + // destination name (23)
-        "ACME FAKE FUND LLC" + sp(5) + // origin name (23)
+        "FAKE BANK NA" +
+        sp(11) + // destination name (23)
+        "ACME FAKE FUND LLC" +
+        sp(5) + // origin name (23)
         "DIST0001", // reference code
     );
   });
@@ -104,11 +106,13 @@ describe("buildNachaFile: known-good 1-batch PPD credit file", () => {
     expect(recs[1]).toBe(
       "5" +
         "220" +
-        "ACME FAKE FUND" + sp(2) + // company name (16)
+        "ACME FAKE FUND" +
+        sp(2) + // company name (16)
         sp(20) + // discretionary data
         "1234567890" + // company id
         "PPD" +
-        "DISTRIB" + sp(3) + // entry description (10)
+        "DISTRIB" +
+        sp(3) + // entry description (10)
         sp(6) + // descriptive date
         "261215" + // effective entry date
         sp(3) + // settlement date (blank)
@@ -120,16 +124,52 @@ describe("buildNachaFile: known-good 1-batch PPD credit file", () => {
 
   it("entry detail records match field by field", () => {
     expect(recs[2]).toBe(
-      "6" + "22" + "11111111" + "8" + "12345678901" + sp(6) + "0000150000" + "INV-0001" + sp(7) +
-        "TEST INVESTOR ONE" + sp(5) + sp(2) + "0" + "021000020000001",
+      "6" +
+        "22" +
+        "11111111" +
+        "8" +
+        "12345678901" +
+        sp(6) +
+        "0000150000" +
+        "INV-0001" +
+        sp(7) +
+        "TEST INVESTOR ONE" +
+        sp(5) +
+        sp(2) +
+        "0" +
+        "021000020000001",
     );
     expect(recs[3]).toBe(
-      "6" + "32" + "22222222" + "6" + "98765" + sp(12) + "0000250050" + "INV-0002" + sp(7) +
-        "TEST INVESTOR TWO" + sp(5) + sp(2) + "0" + "021000020000002",
+      "6" +
+        "32" +
+        "22222222" +
+        "6" +
+        "98765" +
+        sp(12) +
+        "0000250050" +
+        "INV-0002" +
+        sp(7) +
+        "TEST INVESTOR TWO" +
+        sp(5) +
+        sp(2) +
+        "0" +
+        "021000020000002",
     );
     expect(recs[4]).toBe(
-      "6" + "22" + "33333333" + "4" + "555" + sp(14) + "0000000099" + "INV-0003" + sp(7) +
-        "SAMPLE PAYEE THREE" + sp(4) + sp(2) + "0" + "021000020000003",
+      "6" +
+        "22" +
+        "33333333" +
+        "4" +
+        "555" +
+        sp(14) +
+        "0000000099" +
+        "INV-0003" +
+        sp(7) +
+        "SAMPLE PAYEE THREE" +
+        sp(4) +
+        sp(2) +
+        "0" +
+        "021000020000003",
     );
   });
 
@@ -198,13 +238,21 @@ describe("buildNachaFile: options and edge layouts", () => {
   it("truncates long receiver names to 22 chars", () => {
     const file = buildNachaFile({
       header: HEADER,
-      batches: [{ ...PPD_BATCH, entries: [{ ...ENTRIES[0]!, receiverName: "Fictional Investor With A Very Long Name" }] }],
+      batches: [
+        {
+          ...PPD_BATCH,
+          entries: [{ ...ENTRIES[0]!, receiverName: "Fictional Investor With A Very Long Name" }],
+        },
+      ],
     });
     expect(lines(file)[2]!.slice(54, 76)).toBe("FICTIONAL INVESTOR WIT");
   });
 
   it("accepts a 9-digit immediate origin and emits it with a leading blank", () => {
-    const file = buildNachaFile({ header: { ...HEADER, immediateOrigin: "111111118" }, batches: [PPD_BATCH] });
+    const file = buildNachaFile({
+      header: { ...HEADER, immediateOrigin: "111111118" },
+      batches: [PPD_BATCH],
+    });
     expect(lines(file)[0]!.slice(13, 23)).toBe(" 111111118");
   });
 });
@@ -253,9 +301,7 @@ describe("buildNachaFile: multi-batch", () => {
     expect(recs[6]!.slice(87)).toBe("0000002");
     expect(recs[7]!.slice(79)).toBe("021000020000004");
     expect(recs[7]![78]).toBe("1"); // addenda indicator
-    expect(recs[8]).toBe(
-      "7" + "05" + "Q4 2026 DISTRIBUTION - FAKE FUND I".padEnd(80) + "0001" + "0000004",
-    );
+    expect(recs[8]).toBe("7" + "05" + "Q4 2026 DISTRIBUTION - FAKE FUND I".padEnd(80) + "0001" + "0000004");
     expect(recs[9]!.slice(79)).toBe("021000020000005");
   });
 
@@ -299,11 +345,17 @@ describe("buildNachaFile: input rejection", () => {
   };
 
   it("rejects bad routing check digits", () => {
-    expect(codeOf(() => buildNachaFile(withEntry({ receivingDfiRouting: "021000022" })))).toBe("INVALID_ROUTING_NUMBER");
-    expect(codeOf(() => buildNachaFile(withEntry({ receivingDfiRouting: "12345" })))).toBe("INVALID_ROUTING_NUMBER");
-    expect(codeOf(() => buildNachaFile({ header: { ...HEADER, immediateDestination: "021000022" }, batches: [PPD_BATCH] }))).toBe(
+    expect(codeOf(() => buildNachaFile(withEntry({ receivingDfiRouting: "021000022" })))).toBe(
       "INVALID_ROUTING_NUMBER",
     );
+    expect(codeOf(() => buildNachaFile(withEntry({ receivingDfiRouting: "12345" })))).toBe(
+      "INVALID_ROUTING_NUMBER",
+    );
+    expect(
+      codeOf(() =>
+        buildNachaFile({ header: { ...HEADER, immediateDestination: "021000022" }, batches: [PPD_BATCH] }),
+      ),
+    ).toBe("INVALID_ROUTING_NUMBER");
   });
 
   it("rejects non-integer, negative and oversized amounts", () => {
@@ -339,31 +391,45 @@ describe("buildNachaFile: input rejection", () => {
   });
 
   it("rejects characters outside the NACHA set", () => {
-    expect(codeOf(() => buildNachaFile(withEntry({ receiverName: "José Fakeperson" })))).toBe("INVALID_CHARACTER");
-    expect(codeOf(() => buildNachaFile(withEntry({ receiverName: "Line\nBreak" })))).toBe("INVALID_CHARACTER");
+    expect(codeOf(() => buildNachaFile(withEntry({ receiverName: "José Fakeperson" })))).toBe(
+      "INVALID_CHARACTER",
+    );
+    expect(codeOf(() => buildNachaFile(withEntry({ receiverName: "Line\nBreak" })))).toBe(
+      "INVALID_CHARACTER",
+    );
   });
 
   it("rejects over-long company fields", () => {
-    expect(codeOf(() => buildNachaFile(withEntry({}, { companyEntryDescription: "DISTRIBUTION" })))).toBe("FIELD_TOO_LONG");
+    expect(codeOf(() => buildNachaFile(withEntry({}, { companyEntryDescription: "DISTRIBUTION" })))).toBe(
+      "FIELD_TOO_LONG",
+    );
   });
 
   it("rejects debit entries in a 220 batch and nonzero prenotes", () => {
     expect(codeOf(() => buildNachaFile(withEntry({ transactionCode: 27 })))).toBe("INVALID_INPUT");
     expect(codeOf(() => buildNachaFile(withEntry({ transactionCode: 23 })))).toBe("INVALID_AMOUNT");
-    expect(validateNachaFile(buildNachaFile(withEntry({ transactionCode: 23, amountCents: 0 }))).ok).toBe(true);
+    expect(validateNachaFile(buildNachaFile(withEntry({ transactionCode: 23, amountCents: 0 }))).ok).toBe(
+      true,
+    );
   });
 
   it("rejects empty files/batches and bad ODFI ids", () => {
     expect(codeOf(() => buildNachaFile({ header: HEADER, batches: [] }))).toBe("INVALID_INPUT");
-    expect(codeOf(() => buildNachaFile({ header: HEADER, batches: [{ ...PPD_BATCH, entries: [] }] }))).toBe("INVALID_INPUT");
-    expect(codeOf(() => buildNachaFile(withEntry({}, { originatingDfiId: "021000021" })))).toBe("INVALID_INPUT");
+    expect(codeOf(() => buildNachaFile({ header: HEADER, batches: [{ ...PPD_BATCH, entries: [] }] }))).toBe(
+      "INVALID_INPUT",
+    );
+    expect(codeOf(() => buildNachaFile(withEntry({}, { originatingDfiId: "021000021" })))).toBe(
+      "INVALID_INPUT",
+    );
   });
 
   it("rejects invalid dates", () => {
-    expect(codeOf(() => buildNachaFile(withEntry({}, { effectiveEntryDate: "2026-02-30" })))).toBe("INVALID_DATE");
-    expect(codeOf(() => buildNachaFile({ header: { ...HEADER, fileCreationTime: "2460" }, batches: [PPD_BATCH] }))).toBe(
+    expect(codeOf(() => buildNachaFile(withEntry({}, { effectiveEntryDate: "2026-02-30" })))).toBe(
       "INVALID_DATE",
     );
+    expect(
+      codeOf(() => buildNachaFile({ header: { ...HEADER, fileCreationTime: "2460" }, batches: [PPD_BATCH] })),
+    ).toBe("INVALID_DATE");
   });
 });
 
@@ -379,7 +445,9 @@ describe("validateNachaFile catches tampering", () => {
     r[3] = replaceAt(r[3]!, 30, "0000250051");
     const result = validateNachaFile(rebuild(r));
     expect(result.ok).toBe(false);
-    expect(result.errors.join("\n")).toMatch(/line 6: batch control total credit amount is 400149, expected 400150/);
+    expect(result.errors.join("\n")).toMatch(
+      /line 6: batch control total credit amount is 400149, expected 400150/,
+    );
     expect(result.errors.join("\n")).toMatch(/file control total credit amount/);
   });
 
@@ -402,7 +470,9 @@ describe("validateNachaFile catches tampering", () => {
   it("wrong entry hash in file control", () => {
     const r = [...recs];
     r[6] = replaceAt(r[6]!, 22, "0000000001");
-    expect(validateNachaFile(rebuild(r)).errors).toContain("line 7: file control entry hash is 1, expected 66666666");
+    expect(validateNachaFile(rebuild(r)).errors).toContain(
+      "line 7: file control entry hash is 1, expected 66666666",
+    );
   });
 
   it("missing padding", () => {
@@ -414,7 +484,9 @@ describe("validateNachaFile catches tampering", () => {
   it("wrong block count", () => {
     const r = [...recs];
     r[6] = replaceAt(r[6]!, 8, "000002");
-    expect(validateNachaFile(rebuild(r)).errors).toContain("line 7: file control block count is 2, expected 1");
+    expect(validateNachaFile(rebuild(r)).errors).toContain(
+      "line 7: file control block count is 2, expected 1",
+    );
   });
 
   it("records out of order", () => {

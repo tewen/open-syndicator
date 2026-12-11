@@ -9,7 +9,16 @@
  * string or the input objects.
  */
 import { NachaError } from "./errors";
-import { alpha, assertRoutingNumber, computeEntryHash, hhmm, numeric, toCents, yymmdd, type Cents } from "./fields";
+import {
+  alpha,
+  assertRoutingNumber,
+  computeEntryHash,
+  hhmm,
+  numeric,
+  toCents,
+  yymmdd,
+  type Cents,
+} from "./fields";
 import {
   ADDENDA,
   BATCH_CONTROL,
@@ -153,7 +162,11 @@ export function buildNachaFile(input: NachaFileInput, options: BuildNachaOptions
     const path = `batches[${batchIndex}]`;
     const batchNumber = batch.batchNumber ?? batchIndex + 1;
     if (!Number.isInteger(batchNumber) || batchNumber < 1 || batchNumber <= previousBatchNumber) {
-      throw new NachaError("INVALID_INPUT", `${path}.batchNumber`, "batch numbers must be positive integers in ascending order");
+      throw new NachaError(
+        "INVALID_INPUT",
+        `${path}.batchNumber`,
+        "batch numbers must be positive integers in ascending order",
+      );
     }
     previousBatchNumber = batchNumber;
 
@@ -168,7 +181,14 @@ export function buildNachaFile(input: NachaFileInput, options: BuildNachaOptions
 
     batch.entries.forEach((entry, entryIndex) => {
       traceSequence += 1;
-      const entryRecords = buildEntry(entry, batch.serviceClassCode, odfi, traceSequence, `${path}.entries[${entryIndex}]`, totals);
+      const entryRecords = buildEntry(
+        entry,
+        batch.serviceClassCode,
+        odfi,
+        traceSequence,
+        `${path}.entries[${entryIndex}]`,
+        totals,
+      );
       records.push(...entryRecords);
     });
 
@@ -239,7 +259,11 @@ function buildFileHeader(h: FileHeaderInput): string {
   } else if (/^[0-9A-Za-z]{10}$/.test(h.immediateOrigin)) {
     origin = h.immediateOrigin.toUpperCase();
   } else {
-    throw new NachaError("INVALID_INPUT", `${p}.immediateOrigin`, "must be a 9-digit routing number or a 10-character id");
+    throw new NachaError(
+      "INVALID_INPUT",
+      `${p}.immediateOrigin`,
+      "must be a 9-digit routing number or a 10-character id",
+    );
   }
 
   const modifier = h.fileIdModifier ?? "A";
@@ -310,13 +334,25 @@ function buildEntry(
   const isCredit = CREDIT_CODES.has(code);
   const isDebit = DEBIT_CODES.has(code);
   if (!isCredit && !isDebit) {
-    throw new NachaError("INVALID_INPUT", `${p}.transactionCode`, "must be one of 22, 23, 27, 28, 32, 33, 37, 38");
+    throw new NachaError(
+      "INVALID_INPUT",
+      `${p}.transactionCode`,
+      "must be one of 22, 23, 27, 28, 32, 33, 37, 38",
+    );
   }
   if (serviceClassCode === 220 && isDebit) {
-    throw new NachaError("INVALID_INPUT", `${p}.transactionCode`, "debit entry in a credits-only (220) batch");
+    throw new NachaError(
+      "INVALID_INPUT",
+      `${p}.transactionCode`,
+      "debit entry in a credits-only (220) batch",
+    );
   }
   if (serviceClassCode === 225 && isCredit) {
-    throw new NachaError("INVALID_INPUT", `${p}.transactionCode`, "credit entry in a debits-only (225) batch");
+    throw new NachaError(
+      "INVALID_INPUT",
+      `${p}.transactionCode`,
+      "credit entry in a debits-only (225) batch",
+    );
   }
 
   assertRoutingNumber(e.receivingDfiRouting, `${p}.receivingDfiRouting`);

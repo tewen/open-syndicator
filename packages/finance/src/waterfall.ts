@@ -159,7 +159,10 @@ function unpaidPref(p: WaterfallPosition, tier: WaterfallTier, state: RunState, 
 /** Dated investor cash flows for the given positions (contributions negative, distributions positive). */
 function investorFlows(ps: readonly WaterfallPosition[]): { date: IsoDate; cf: Dec }[] {
   return ps.flatMap((p) =>
-    p.ledger.map((e) => ({ date: e.date, cf: e.kind === "contribution" ? cents(e.amount).negated() : cents(e.amount) })),
+    p.ledger.map((e) => ({
+      date: e.date,
+      cf: e.kind === "contribution" ? cents(e.amount).negated() : cents(e.amount),
+    })),
   );
 }
 
@@ -178,7 +181,13 @@ function allocatedThisRun(ps: readonly WaterfallPosition[], state: RunState): De
  *   X = −Σ CF_k × (1 + r)^yearFraction(d_k, date).
  * This meets the spec's $0.01 bisection tolerance exactly, without iteration.
  */
-function irrNeed(ps: readonly WaterfallPosition[], rate: Dec, dayCount: DayCount, date: IsoDate, state: RunState): Dec {
+function irrNeed(
+  ps: readonly WaterfallPosition[],
+  rate: Dec,
+  dayCount: DayCount,
+  date: IsoDate,
+  state: RunState,
+): Dec {
   const base = ONE.plus(rate);
   const fv = sum(
     investorFlows(ps)
@@ -207,14 +216,21 @@ function priorLpProfit(ps: readonly WaterfallPosition[]): Dec {
 /** Split an LP amount across positions by weight, honoring an optional fixed class split. */
 function splitByWeight(amount: Dec, ps: readonly WaterfallPosition[], tier: WaterfallTier): Dec[] {
   if (amount.isZero()) return ps.map(() => ZERO);
-  if (!tier.classSplit) return proRataExact(amount, ps.map((p) => weightOf(p, tier)));
+  if (!tier.classSplit)
+    return proRataExact(
+      amount,
+      ps.map((p) => weightOf(p, tier)),
+    );
   const out = ps.map(() => ZERO);
   const totalSplit = sum(Object.values(tier.classSplit).map((v) => new D(v)));
   for (const [classId, share] of Object.entries(tier.classSplit)) {
     const idx = ps.map((p, i) => (p.classId === classId ? i : -1)).filter((i) => i >= 0);
     if (idx.length === 0) continue;
     const classAmount = amount.times(share).dividedBy(totalSplit);
-    const parts = proRataExact(classAmount, idx.map((i) => weightOf(ps[i]!, tier)));
+    const parts = proRataExact(
+      classAmount,
+      idx.map((i) => weightOf(ps[i]!, tier)),
+    );
     idx.forEach((i, k) => (out[i] = parts[k]!));
   }
   return out;
@@ -241,7 +257,8 @@ export function runWaterfall(input: WaterfallInput): WaterfallResult {
     const ps = positions.filter((p) => tier.classes.includes(p.classId));
     const mode = tier.allocationMode ?? "pro_rata";
     const gpShare = new D(tier.gpShare ?? (tier.type === "catch_up" ? "1" : "0"));
-    if (gpShare.isNegative() || gpShare.greaterThan(1)) throw new Error(`Tier ${tier.id}: gpShare out of range`);
+    if (gpShare.isNegative() || gpShare.greaterThan(1))
+      throw new Error(`Tier ${tier.id}: gpShare out of range`);
     const lpShare = ONE.minus(gpShare);
 
     // LP need per position (individual) or in aggregate (pro_rata). null = uncapped tier.
@@ -268,13 +285,15 @@ export function runWaterfall(input: WaterfallInput): WaterfallResult {
       case "multiple_hurdle": {
         if (!tier.rate) throw new Error(`Tier ${tier.id}: multiple_hurdle requires rate`);
         const m = new D(tier.rate);
-        needs = mode === "individual" ? ps.map((p) => multipleNeed([p], m, state)) : [multipleNeed(ps, m, state)];
+        needs =
+          mode === "individual" ? ps.map((p) => multipleNeed([p], m, state)) : [multipleNeed(ps, m, state)];
         break;
       }
       case "catch_up": {
         if (!tier.targetGpShare) throw new Error(`Tier ${tier.id}: catch_up requires targetGpShare`);
         const s = new D(tier.targetGpShare);
-        if (gpShare.lessThanOrEqualTo(s)) throw new Error(`Tier ${tier.id}: catch-up gpShare must exceed target`);
+        if (gpShare.lessThanOrEqualTo(s))
+          throw new Error(`Tier ${tier.id}: catch-up gpShare must exceed target`);
         const lpProfit = priorLpProfit(positions).plus(state.lpProfitThisRun);
         const gpProfit = cents(input.priorGpProfitCents ?? 0n).plus(state.gpProfitThisRun);
         // GP + g·C = s·(LP + GP + C)  →  C = (s·(LP + GP) − GP) / (g − s)
@@ -318,14 +337,19 @@ export function runWaterfall(input: WaterfallInput): WaterfallResult {
       // Each investor up to its own hurdle; when cash is short, pro rata by remaining need.
       lpParts = tierCash.equals(tierCap!) ? needs : proRataExact(lpAmount, needs);
     } else if (ps.length === 0) {
-      if (!lpAmount.isZero()) throw new Error(`Tier ${tier.id}: no positions in classes ${tier.classes.join(",")}`);
+      if (!lpAmount.isZero())
+        throw new Error(`Tier ${tier.id}: no positions in classes ${tier.classes.join(",")}`);
       lpParts = [];
     } else {
       lpParts = splitByWeight(lpAmount, ps, tier);
     }
 
     const lineKind: WaterfallLine["kind"] =
-      tier.type === "return_of_capital" ? "return_of_capital" : tier.type === "preferred_return" ? "pref_paid" : "profit";
+      tier.type === "return_of_capital"
+        ? "return_of_capital"
+        : tier.type === "preferred_return"
+          ? "pref_paid"
+          : "profit";
 
     ps.forEach((p, i) => {
       const amt = lpParts[i]!;
@@ -335,7 +359,13 @@ export function runWaterfall(input: WaterfallInput): WaterfallResult {
       else if (lineKind === "pref_paid") a.pref = a.pref.plus(amt);
       else a.profit = a.profit.plus(amt);
       if (lineKind !== "return_of_capital") state.lpProfitThisRun = state.lpProfitThisRun.plus(amt);
-      exactLines.push({ tierId: tier.id, tierType: tier.type, participant: p.id, kind: lineKind, exact: amt });
+      exactLines.push({
+        tierId: tier.id,
+        tierType: tier.type,
+        participant: p.id,
+        kind: lineKind,
+        exact: amt,
+      });
     });
     if (!gpAmount.isZero()) {
       if (tier.type !== "mgmt_fee") state.gpProfitThisRun = state.gpProfitThisRun.plus(gpAmount);

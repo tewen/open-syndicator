@@ -19,7 +19,7 @@ K-1 delivery and an LP portal, built on one investor record.
 
 | Path               | What it is                                                         |
 | ------------------ | ------------------------------------------------------------------ |
-| `apps/web`         | Next.js web app and PWA (GP admin and LP portal)                    |
+| `apps/web`         | Next.js web app and PWA (GP admin and LP portal)                   |
 | `apps/api`         | Fastify API with OpenAPI                                           |
 | `apps/worker`      | Background jobs (pg-boss)                                          |
 | `packages/finance` | Waterfall, pref, capital call, ownership and IRR math (decimal.js) |

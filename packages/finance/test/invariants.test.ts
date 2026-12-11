@@ -14,7 +14,10 @@ describe("allocation invariants", () => {
     const r = rng(42);
     for (let n = 0; n < 500; n++) {
       const total = BigInt(Math.floor(r() * 1e9));
-      const weights = Array.from({ length: 1 + Math.floor(r() * 30) }, () => new D(Math.floor(r() * 1e7) + 1));
+      const weights = Array.from(
+        { length: 1 + Math.floor(r() * 30) },
+        () => new D(Math.floor(r() * 1e7) + 1),
+      );
       const parts = allocateProRata(total, weights);
       expect(parts.reduce((a, b) => a + b, 0n)).toBe(total);
       expect(parts.every((p) => p >= 0n)).toBe(true);
@@ -28,7 +31,9 @@ describe("allocation invariants", () => {
         id: `p${String(i).padStart(3, "0")}`,
         classId: r() < 0.5 ? "A" : "B",
         effectiveDate: `2025-0${1 + Math.floor(r() * 9)}-15`,
-        ledger: [{ date: "2025-01-15", kind: "contribution" as const, amount: BigInt(1 + Math.floor(r() * 1e8)) }],
+        ledger: [
+          { date: "2025-01-15", kind: "contribution" as const, amount: BigInt(1 + Math.floor(r() * 1e8)) },
+        ],
       }));
       const amount = BigInt(Math.floor(r() * 1e10));
       const res = runWaterfall({
@@ -37,7 +42,13 @@ describe("allocation invariants", () => {
         amount,
         tiers: [
           { id: "roc", type: "return_of_capital", classes: ["A", "B"] },
-          { id: "pref", type: "preferred_return", classes: ["A", "B"], rate: "0.07", allocationMode: "individual" },
+          {
+            id: "pref",
+            type: "preferred_return",
+            classes: ["A", "B"],
+            rate: "0.07",
+            allocationMode: "individual",
+          },
           { id: "cu", type: "catch_up", classes: ["A", "B"], targetGpShare: "0.2" },
           { id: "irr", type: "irr_hurdle", classes: ["A", "B"], rate: "0.12", gpShare: "0.2" },
           { id: "split", type: "split", classes: ["A", "B"], gpShare: "0.3" },

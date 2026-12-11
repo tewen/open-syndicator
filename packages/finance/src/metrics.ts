@@ -27,7 +27,14 @@ function npv(rate: Dec, flows: readonly Normalized[]): Dec {
 
 function dnpv(rate: Dec, flows: readonly Normalized[]): Dec {
   const base = ONE.plus(rate);
-  return sum(flows.map(({ t, cf }) => cf.times(t).negated().dividedBy(base.pow(t.plus(1)))));
+  return sum(
+    flows.map(({ t, cf }) =>
+      cf
+        .times(t)
+        .negated()
+        .dividedBy(base.pow(t.plus(1))),
+    ),
+  );
 }
 
 /**
