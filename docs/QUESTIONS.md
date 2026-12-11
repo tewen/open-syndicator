@@ -123,3 +123,13 @@ could continue; answer or override any of them and I'll adjust.
 32. **Playwright browsers.** The chromium projects ran against installed Chrome
     (`PW_CHROMIUM_CHANNEL=chrome`). WebKit isn't installed locally. CI will install both. Fine to
     rely on CI for WebKit?
+
+## Import
+
+33. **Existing contacts on import.** A contacts CSV row whose email already exists is counted as
+    "existing" and left unchanged (no overwrite). Do you want an "update existing" option, with a
+    per-field diff in the dry run?
+34. **Import formats.** Two kinds so far: `contacts` and `positions` (opening cap table with
+    commitment and contributed-to-date, creating contacts and entities as needed). Should
+    historical distributions and contributions (with dates) also be importable, so IRR is right
+    from day one?
