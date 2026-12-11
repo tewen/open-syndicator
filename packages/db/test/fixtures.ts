@@ -76,6 +76,7 @@ export async function seedOrg(owner: Sql, slug: string): Promise<{ orgId: string
       INSERT INTO k1_batches (organization_id, fund_id, tax_year, storage_key) VALUES (${o}, ${fund!.id}, 2025, 'k') RETURNING id`;
     await tx`INSERT INTO k1_batch_items (organization_id, batch_id, filename, storage_key, sha256, size_bytes, match_status)
              VALUES (${o}, ${k1b!.id}, 'a.pdf', 'k', '\\x00', 1, 'unmatched')`;
+    await tx`INSERT INTO report_jobs (organization_id, kind, format, params_json, requested_by) VALUES (${o}, 'cap_table', 'csv', '{}', ${u})`;
     await tx`SELECT set_config('app.org_id', ${o}, true)`;
     await tx`INSERT INTO audit_log (organization_id, action, object_type) VALUES (${o}, 'create', 'organization')`;
     return { orgId: o, userId: u };

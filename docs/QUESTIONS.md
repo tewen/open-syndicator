@@ -132,3 +132,14 @@ could continue; answer or override any of them and I'll adjust.
 34. ~~Import formats~~ **Answered by the plan:** DATA-01 includes historical contributions and
     distributions. Added a `ledger` import kind that posts history onto positions that already
     exist, and rollback restores their cached balances.
+
+## Reports
+
+35. **Tax package contents.** The CPA package is a ZIP holding an investor summary (CSV + XLSX:
+    entity, type, tax ID, address, commitment, contributions, return of capital, pref and profit
+    for the year, net contributed capital at year end), the year's contribution and distribution
+    activity, and the published K-1s. Full tax IDs require step-up plus the tax ID reveal
+    permission and are audited. What else does your CPA expect, e.g. a capital account roll-forward
+    with allocated income or loss (which needs accounting data we don't hold)?
+36. **Export retention.** Background export files expire after 7 days. The storage lifecycle rule
+    that deletes them must be configured on the bucket. Is 7 days right?

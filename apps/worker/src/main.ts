@@ -1,7 +1,7 @@
 import { PgBoss } from "pg-boss";
 import nodemailer from "nodemailer";
 import { createPool } from "@os/db";
-import { MemoryObjectStore, S3ObjectStore, loadConfig, processK1Batch } from "@os/api";
+import { MemoryObjectStore, S3ObjectStore, loadConfig, processK1Batch, processReportJob } from "@os/api";
 import { drainOutbox } from "./outbox";
 
 /**
@@ -34,9 +34,10 @@ const boss = new PgBoss(
 boss.on("error", (e) => console.error("[pg-boss]", e));
 await boss.start();
 
-for (const q of ["outbox", "k1"]) await boss.createQueue(q, { policy: "singleton" });
+for (const q of ["outbox", "k1", "reports"]) await boss.createQueue(q, { policy: "singleton" });
 await boss.schedule("outbox", "* * * * *");
 await boss.schedule("k1", "* * * * *");
+await boss.schedule("reports", "* * * * *");
 
 await boss.work("outbox", async () => {
   const r = await drainOutbox(sql, mailer, { from, appOrigin: config.appOrigin });
@@ -51,6 +52,18 @@ await boss.work("k1", async () => {
       console.log(`[k1] processed batch ${b.id}`);
     } catch (e) {
       console.error(`[k1] batch ${b.id} failed: ${(e as Error).message}`);
+    }
+  }
+});
+
+await boss.work("reports", async () => {
+  const queued = await sql<{ organization_id: string; id: string }[]>`SELECT * FROM os_queued_report_jobs(5)`;
+  for (const j of queued) {
+    try {
+      await processReportJob({ sql, store, cipher: config.cipher }, j.organization_id, j.id);
+      console.log(`[reports] finished ${j.id}`);
+    } catch (e) {
+      console.error(`[reports] ${j.id} failed: ${(e as Error).message}`);
     }
   }
 });

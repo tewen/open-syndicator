@@ -61,6 +61,10 @@ const TEMPLATES: Record<string, (d: Data, ctx: Ctx) => RenderedEmail> = {
         : undefined,
     };
   },
+  report_ready: (d, ctx) => ({
+    subject: "Your export is ready",
+    text: `The ${str(d.kind).replace(/_/g, " ")} export you requested is ready. Download it within 7 days: ${link(ctx, "/app/reports")}${footer(ctx)}`,
+  }),
   tax_document_corrected: (_d, ctx) => ({
     subject: `Corrected tax document from ${ctx.orgName}`,
     text: `${ctx.orgName} issued a corrected tax document that replaces the one you received earlier.\n\nDownload it from the Tax Center: ${link(ctx, "/portal/tax-center")}${footer(ctx)}`,

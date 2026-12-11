@@ -26,6 +26,7 @@ import { distributionRoutes } from "./routes/distributions";
 import { portalRoutes } from "./routes/portal";
 import { documentRoutes } from "./routes/documents";
 import { importRoutes } from "./routes/imports";
+import { reportRoutes } from "./routes/reports";
 import { communicationRoutes, trackingRoutes } from "./routes/communications";
 import {
   MemoryObjectStore,
@@ -143,6 +144,7 @@ export async function buildApp({
             throw new Error("S3 storage must be configured in production");
           })()
         : new MemoryObjectStore());
+  await app.register(reportRoutes, { prefix: "/v1", store: objectStore });
   await app.register(documentRoutes, {
     prefix: "/v1",
     store: objectStore,
