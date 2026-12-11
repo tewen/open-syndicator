@@ -5,6 +5,7 @@
 export interface RenderedEmail {
   subject: string;
   text: string;
+  headers?: Record<string, string>;
 }
 
 type Data = Record<string, unknown>;
@@ -45,6 +46,21 @@ const TEMPLATES: Record<string, (d: Data, ctx: Ctx) => RenderedEmail> = {
     subject: `Your tax documents from ${ctx.orgName} are ready`,
     text: `Your tax documents from ${ctx.orgName} are available.\n\nDownload them from the Tax Center: ${link(ctx, "/portal/tax-center")}${footer(ctx)}`,
   }),
+  investor_update: (d, ctx) => {
+    const token = str(d.trackingToken);
+    const unsub = link(ctx, `/api/u/${token}`);
+    return {
+      subject: str(d.subject) || `Update from ${ctx.orgName}`,
+      text:
+        `${ctx.orgName} posted an update: "${str(d.subject)}".\n\nRead it in your portal: ${link(ctx, `/api/t/c/${token}`)}` +
+        (d.isMarketing ? `\n\nDon't want these emails? Unsubscribe: ${unsub}` : "") +
+        footer(ctx),
+      // RFC 8058 one-click unsubscribe, marketing only.
+      headers: d.isMarketing
+        ? { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }
+        : undefined,
+    };
+  },
   tax_document_corrected: (_d, ctx) => ({
     subject: `Corrected tax document from ${ctx.orgName}`,
     text: `${ctx.orgName} issued a corrected tax document that replaces the one you received earlier.\n\nDownload it from the Tax Center: ${link(ctx, "/portal/tax-center")}${footer(ctx)}`,

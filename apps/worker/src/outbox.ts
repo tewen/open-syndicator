@@ -55,6 +55,7 @@ export async function drainOutbox(
           bcc: row.bcc,
           subject: msg.subject,
           text: msg.text,
+          headers: msg.headers,
         });
         await tx`UPDATE email_outbox SET sent_at = now(), attempts = attempts + 1, last_error = NULL WHERE id = ${row.id}`;
         sent++;

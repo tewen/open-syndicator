@@ -26,6 +26,7 @@ import { distributionRoutes } from "./routes/distributions";
 import { portalRoutes } from "./routes/portal";
 import { documentRoutes } from "./routes/documents";
 import { importRoutes } from "./routes/imports";
+import { communicationRoutes, trackingRoutes } from "./routes/communications";
 import {
   MemoryObjectStore,
   type MalwareScanner,
@@ -131,6 +132,8 @@ export async function buildApp({
   await app.register(distributionRoutes, { prefix: "/v1", vault: vault ?? new DevBankVault() });
   await app.register(portalRoutes, { prefix: "/v1" });
   await app.register(importRoutes, { prefix: "/v1" });
+  await app.register(communicationRoutes, { prefix: "/v1" });
+  await app.register(trackingRoutes);
   const objectStore =
     store ??
     (config.s3
