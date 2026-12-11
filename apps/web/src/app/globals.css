@@ -1,0 +1,284 @@
+@import "tailwindcss";
+
+/*
+ * Open Syndicator design tokens.
+ *
+ * Raw tokens live on :root as --os-* custom properties. Tenant branding may override ONLY
+ * --os-brand, --os-brand-strong and --os-on-brand, and only through the typed Branding object
+ * (src/lib/branding.ts), which validates values before setting them as inline custom properties.
+ */
+:root {
+  color-scheme: light dark;
+
+  /* Neutrals */
+  --os-bg: #f6f7f9;
+  --os-surface: #ffffff;
+  --os-surface-2: #eef1f4;
+  --os-surface-sunken: #e6eaef;
+  --os-border: #d5dbe2;
+  --os-border-strong: #737e8c; /* 3:1+ against surface for form controls */
+  --os-fg: #16202b;
+  --os-fg-muted: #4b5664;
+  --os-fg-subtle: #5f6b79;
+
+  /* Brand (tenant-overridable) */
+  --os-brand: #1d5b85;
+  --os-brand-strong: #164a6d;
+  --os-on-brand: #ffffff;
+
+  /* Status */
+  --os-success: #176b3a;
+  --os-success-soft: #e3f3e8;
+  --os-warning: #865300;
+  --os-warning-soft: #fbf0d9;
+  --os-danger: #b0281c;
+  --os-danger-soft: #fbe6e3;
+  --os-info: #1f5a8a;
+  --os-info-soft: #e3eef8;
+
+  /* Focus */
+  --os-focus: #1a56db;
+
+  /* Elevation */
+  --os-shadow-sm: 0 1px 2px rgb(16 24 40 / 0.06), 0 1px 3px rgb(16 24 40 / 0.08);
+  --os-shadow-lg: 0 12px 32px rgb(16 24 40 / 0.16), 0 2px 6px rgb(16 24 40 / 0.08);
+  --os-scrim: rgb(10 16 24 / 0.5);
+
+  /* Layout */
+  --os-tabbar-height: 4rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --os-bg: #0d131a;
+    --os-surface: #141b23;
+    --os-surface-2: #1b242e;
+    --os-surface-sunken: #10171e;
+    --os-border: #2b3643;
+    --os-border-strong: #7d8998;
+    --os-fg: #e7ecf2;
+    --os-fg-muted: #a9b3bf;
+    --os-fg-subtle: #97a2af;
+
+    --os-success: #6fcf97;
+    --os-success-soft: #12291c;
+    --os-warning: #f0b955;
+    --os-warning-soft: #2d2210;
+    --os-danger: #f39b90;
+    --os-danger-soft: #331815;
+    --os-info: #8cc0ec;
+    --os-info-soft: #13253a;
+
+    --os-focus: #8ab4ff;
+
+    --os-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+    --os-shadow-lg: 0 12px 32px rgb(0 0 0 / 0.55);
+    --os-scrim: rgb(0 0 0 / 0.65);
+  }
+}
+
+/*
+ * Derived brand tokens. Declared on every branded scope (not just :root) so they recompute from
+ * the tenant's --os-brand set inline on a [data-branded] wrapper. brandingStyle() also supplies
+ * contrast-checked text colors (--os-brand-text-on-light / -on-dark) so brand-colored text meets
+ * WCAG AA whatever color the tenant picks.
+ */
+:root,
+[data-branded] {
+  --os-brand-soft: color-mix(in oklab, var(--os-brand) 10%, var(--os-surface));
+  --os-brand-text: var(--os-brand-text-on-light, color-mix(in oklab, var(--os-brand) 82%, black));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root,
+  [data-branded] {
+    --os-brand-soft: color-mix(in oklab, var(--os-brand) 22%, var(--os-surface));
+    --os-brand-text: var(--os-brand-text-on-dark, color-mix(in oklab, var(--os-brand) 40%, white));
+  }
+}
+
+/* Map tokens into Tailwind's theme so utilities like bg-surface / text-fg-muted resolve to vars. */
+@theme inline {
+  --color-bg: var(--os-bg);
+  --color-surface: var(--os-surface);
+  --color-surface-2: var(--os-surface-2);
+  --color-surface-sunken: var(--os-surface-sunken);
+  --color-border: var(--os-border);
+  --color-border-strong: var(--os-border-strong);
+  --color-fg: var(--os-fg);
+  --color-fg-muted: var(--os-fg-muted);
+  --color-fg-subtle: var(--os-fg-subtle);
+  --color-brand: var(--os-brand);
+  --color-brand-strong: var(--os-brand-strong);
+  --color-on-brand: var(--os-on-brand);
+  --color-brand-soft: var(--os-brand-soft);
+  --color-brand-text: var(--os-brand-text);
+  --color-success: var(--os-success);
+  --color-success-soft: var(--os-success-soft);
+  --color-warning: var(--os-warning);
+  --color-warning-soft: var(--os-warning-soft);
+  --color-danger: var(--os-danger);
+  --color-danger-soft: var(--os-danger-soft);
+  --color-info: var(--os-info);
+  --color-info-soft: var(--os-info-soft);
+  --color-focus: var(--os-focus);
+  --color-scrim: var(--os-scrim);
+
+  --shadow-sm: var(--os-shadow-sm);
+  --shadow-lg: var(--os-shadow-lg);
+
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial,
+    sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  --spacing-tap: 2.75rem; /* 44px minimum touch target */
+  --spacing-tabbar: var(--os-tabbar-height);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--os-bg);
+    color: var(--os-fg);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100dvh;
+  }
+
+  /* Prevent background scroll while a modal dialog or sheet is open. */
+  html:has(dialog[open]:modal) {
+    overflow: hidden;
+  }
+
+  /* Visible, consistent focus indicator (WCAG 2.4.7 / 2.4.11). */
+  :focus-visible {
+    outline: 3px solid var(--os-focus);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  a {
+    color: var(--os-brand-text);
+    text-underline-offset: 0.18em;
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--os-brand) 25%, transparent);
+  }
+
+  dialog::backdrop {
+    background-color: var(--os-scrim);
+  }
+
+  input,
+  select,
+  textarea {
+    accent-color: var(--os-brand);
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+}
+
+/* Money and figures: tabular, lining numerals so columns align. */
+@utility num {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings:
+    "tnum" 1,
+    "lnum" 1;
+}
+
+@utility safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Bottom padding that clears the fixed mobile tab bar. */
+@utility pb-tabbar {
+  padding-bottom: calc(var(--os-tabbar-height) + env(safe-area-inset-bottom) + 1.5rem);
+}
+
+@keyframes os-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes os-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes os-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes os-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes os-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.os-anim-sheet {
+  animation: os-sheet-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.os-anim-fade {
+  animation: os-fade-in 160ms ease-out;
+}
+.os-anim-pop {
+  animation: os-pop-in 140ms ease-out;
+}
+.os-spin {
+  animation: os-spin 0.8s linear infinite;
+}
+.os-pulse {
+  animation: os-pulse 1.6s ease-in-out infinite;
+}
+
+/* Respect reduced-motion preferences everywhere. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .os-spin {
+    /* Keep a static indicator rather than a spinning one. */
+    animation: none !important;
+  }
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
+}
