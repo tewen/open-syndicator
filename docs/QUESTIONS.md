@@ -102,3 +102,24 @@ could continue; answer or override any of them and I'll adjust.
 26. **E-sign provider.** The POC signs a canonical JSON document (hash-bound) in-house. Do you want
     PDF rendering next (pdf-lib, in-house), or integration with an open-source signing service
     behind the same interface?
+
+## Documents, worker, web
+
+27. **Malware scanning.** The default scanner only checks that a file starts with a PDF header; it
+    is not a virus scanner. Should the next step be a ClamAV sidecar (docker compose), or a hosted
+    scanner from your storage provider?
+28. **Worker database role.** The worker uses the same RLS-bound `os_app` role as the API. It finds
+    due work through definer functions that return only (org, id) pairs. Production could use a
+    separate `os_worker` role. Do you want that now?
+29. **pg-boss schema.** pg-boss creates its own schema, so it connects with the owner URL
+    (`PGBOSS_DATABASE_URL`, falling back to `DATABASE_OWNER_URL`). Is that acceptable, or should
+    the schema be created by migration and pg-boss run as a narrower role?
+30. **Web JS budget.** Next 16 plus React 19 cost about 173KB gzipped before any app code. The
+    largest route is at about 195KB of the 200KB budget. Should the budget be raised for the GP app
+    (keeping 200KB for LP routes), or should we split differently?
+31. **Branding source.** Tenant branding (color, logo) is read from `/me` on the client, so the
+    default color shows briefly on first paint. Server-side branding by subdomain fixes this. Do
+    you want per-tenant subdomains in the POC?
+32. **Playwright browsers.** The chromium projects ran against installed Chrome
+    (`PW_CHROMIUM_CHANNEL=chrome`). WebKit isn't installed locally. CI will install both. Fine to
+    rely on CI for WebKit?
