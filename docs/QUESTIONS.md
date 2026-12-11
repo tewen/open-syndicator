@@ -63,3 +63,22 @@ could continue; answer or override any of them and I'll adjust.
     trace numbering (file-wide today). Do you have a target bank whose spec we should match?
 17. **Positive-pay layout.** Positive-pay CSV formats differ by bank; we emit a generic layout with
     a Y/N void flag. Which bank formats matter first?
+
+## Repo access (blocking push)
+
+18. **GitHub `workflow` scope.** Pushing the branch failed: the GitHub token used here can't
+    create `.github/workflows/*` files without the `workflow` scope. To fix, run
+    `gh auth refresh -h github.com -s workflow`, and I'll push. Until then all work is committed
+    locally on `feat/poc-phase-0-1`.
+
+## Auth
+
+19. **Step-up factor.** Step-up re-authentication (payments, bank changes, exports) accepts either a
+    fresh TOTP code or the account password, and a passkey assertion also counts. Should password
+    alone be enough for money movement, or should we require a second factor?
+    _Default: either is accepted._
+20. **Self-serve signup.** `POST /auth/signup` lets anyone create a GP organization. Is that right
+    for self-hosted installs, or should the first admin be created by CLI and signup be disabled?
+    _Default: open signup; we can add an `ALLOW_SIGNUP` flag._
+21. **LP session idle timeout.** The spec gives 30 minutes for GP sessions. I used 60 minutes for
+    LP-only users (12-hour absolute limit for both). OK?

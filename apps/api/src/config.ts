@@ -1,0 +1,42 @@
+import { FieldCipher, LocalKeyProvider } from "./crypto/fieldEncryption";
+
+export interface Config {
+  databaseUrl: string;
+  appOrigin: string;
+  rpId: string;
+  rpName: string;
+  sessionSecret: Buffer;
+  cipher: FieldCipher;
+  secureCookies: boolean;
+  /** GP sessions: 30-minute idle timeout, 12-hour absolute limit (spec §6.1 item 9). */
+  gpIdleSeconds: number;
+  lpIdleSeconds: number;
+  absoluteSeconds: number;
+}
+
+function required(env: NodeJS.ProcessEnv, name: string): string {
+  const v = env[name];
+  if (!v) throw new Error(`${name} is required`);
+  return v;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const appOrigin = env.APP_ORIGIN ?? "http://localhost:3000";
+  const sessionSecret = Buffer.from(required(env, "SESSION_SECRET"), "base64");
+  if (sessionSecret.length < 32) throw new Error("SESSION_SECRET must be at least 32 bytes (base64)");
+  return {
+    databaseUrl: required(env, "DATABASE_URL"),
+    appOrigin,
+    rpId: env.WEBAUTHN_RP_ID ?? new URL(appOrigin).hostname,
+    rpName: env.WEBAUTHN_RP_NAME ?? "Open Syndicator",
+    sessionSecret,
+    cipher: new FieldCipher(
+      LocalKeyProvider.fromBase64(required(env, "KEK_BASE64")),
+      Buffer.from(required(env, "HMAC_KEY_BASE64"), "base64"),
+    ),
+    secureCookies: appOrigin.startsWith("https://"),
+    gpIdleSeconds: 30 * 60,
+    lpIdleSeconds: 60 * 60,
+    absoluteSeconds: 12 * 60 * 60,
+  };
+}

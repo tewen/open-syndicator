@@ -1,0 +1,102 @@
+import Fastify, { type FastifyInstance } from "fastify";
+import cookie from "@fastify/cookie";
+import helmet from "@fastify/helmet";
+import rateLimit from "@fastify/rate-limit";
+import swagger from "@fastify/swagger";
+import swaggerUi from "@fastify/swagger-ui";
+import { ZodError } from "zod";
+import {
+  hasZodFastifySchemaValidationErrors,
+  jsonSchemaTransform,
+  serializerCompiler,
+  validatorCompiler,
+} from "fastify-type-provider-zod";
+import type { Sql } from "@os/db";
+import type { Config } from "./config";
+import { SESSION_COOKIE, loadSession } from "./auth/sessions";
+import { loadPrincipal, sendError } from "./lib/context";
+import { authRoutes } from "./routes/auth";
+import { crmRoutes } from "./routes/crm";
+import { fundRoutes } from "./routes/funds";
+import { auditRoutes } from "./routes/audit";
+
+export interface AppDeps {
+  sql: Sql;
+  config: Config;
+  logger?: boolean;
+}
+
+/** JSON with bigint (money in cents) serialized as strings. */
+function stringify(payload: unknown): string {
+  return JSON.stringify(payload, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
+}
+
+export async function buildApp({ sql, config, logger = false }: AppDeps): Promise<FastifyInstance> {
+  const app = Fastify({
+    logger: logger
+      ? {
+          // Never log cookies, auth headers or bodies (which can carry tax IDs).
+          redact: ["req.headers.cookie", "req.headers.authorization", "res.headers['set-cookie']"],
+        }
+      : false,
+    trustProxy: true,
+    bodyLimit: 1024 * 1024,
+  });
+  app.decorate("sql", sql);
+  app.decorate("config", config);
+  app.decorateRequest("session", null);
+  app.decorateRequest("principal", null);
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+  app.setReplySerializer(stringify);
+
+  await app.register(helmet, { contentSecurityPolicy: false });
+  await app.register(cookie);
+  await app.register(rateLimit, { global: false });
+  await app.register(swagger, {
+    openapi: { info: { title: "Open Syndicator API", version: "0.1.0" } },
+    transform: jsonSchemaTransform,
+  });
+  await app.register(swaggerUi, { routePrefix: "/docs" });
+
+  // Resolve the session and principal for every request.
+  app.addHook("onRequest", async (req) => {
+    const token = req.cookies[SESSION_COOKIE];
+    if (!token) return;
+    req.session = await loadSession(sql, token);
+    if (req.session) req.principal = await loadPrincipal(sql, req.session);
+  });
+
+  app.setErrorHandler((err, req, reply) => {
+    if (sendError(reply, err)) return;
+    if (hasZodFastifySchemaValidationErrors(err)) {
+      return reply
+        .status(400)
+        .send({ error: { code: "validation_error", message: "Invalid request", issues: err.validation } });
+    }
+    if (err instanceof ZodError) {
+      return reply
+        .status(400)
+        .send({ error: { code: "validation_error", message: "Invalid request", issues: err.issues } });
+    }
+    const e = err as { statusCode?: number; code?: string; message?: string };
+    if (e.statusCode === 429) {
+      return reply.status(429).send({ error: { code: "rate_limited", message: "Too many requests" } });
+    }
+    if (e.statusCode && e.statusCode < 500) {
+      return reply
+        .status(e.statusCode)
+        .send({ error: { code: e.code ?? "bad_request", message: e.message } });
+    }
+    req.log.error(err);
+    if (process.env.OS_DEBUG_ERRORS) console.error(err);
+    return reply.status(500).send({ error: { code: "internal", message: "Internal error" } });
+  });
+
+  app.get("/health", async () => ({ ok: true }));
+  await app.register(authRoutes);
+  await app.register(crmRoutes, { prefix: "/v1" });
+  await app.register(fundRoutes, { prefix: "/v1" });
+  await app.register(auditRoutes, { prefix: "/v1" });
+  return app;
+}
