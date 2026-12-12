@@ -18,3 +18,11 @@ decision is "not yet", and note what should trigger it.
       _Trigger:_ forming a company to sell commercial licenses or hosting.
 - [ ] **Original subscription document templates, written with securities counsel.**
       _Trigger:_ before any real offering runs on the platform.
+
+## Product
+
+- [ ] **Integrate an external e-signature service.** Subscriptions are signed in-house today (a
+      hash-bound record of the signed data, with PDF generation planned). Put an open-source or
+      commercial signing service behind the same signing interface as an option.
+      _Trigger:_ a customer or counsel asks for a third-party signature audit trail, or after
+      in-house PDF signing ships.

@@ -15,6 +15,7 @@ import { HttpError, badRequest, conflict, mutate, notFound, read } from "../lib/
 import { appendLedger, loadLedgers } from "../domain/ledger";
 import { canAccessFund, type Principal } from "../policy/policy";
 import type { BankVault } from "../integrations/bankVault";
+import { type NachaSettings, nachaSettingsSchema } from "./settings";
 
 /** DIST-01 waterfall plans, DIST-02 distribution runs, DIST-03 payments and exports. */
 
@@ -246,13 +247,18 @@ export async function distributionRoutes(app: FastifyInstance, opts: { vault: Ba
           positions.map((x) => x.id),
           req.body.date,
         );
-        // GP promote from earlier distributions, so a catch-up tier doesn't pay the GP twice.
+        // GP promote from earlier distributions and imported history, so a catch-up tier doesn't
+        // pay the GP twice.
         const { prior } = one(
           await tx<{ prior: bigint }[]>`
-          SELECT coalesce(sum(l.amount_cents), 0)::bigint AS prior FROM distribution_line_items l
-          JOIN distributions d ON d.id = l.distribution_id
-          WHERE d.fund_id = ${req.params.fundId} AND d.status NOT IN ('draft', 'cancelled')
-            AND d.distribution_date <= ${req.body.date} AND l.kind = 'gp_promote'`,
+          SELECT (
+            (SELECT coalesce(sum(l.amount_cents), 0) FROM distribution_line_items l
+             JOIN distributions d ON d.id = l.distribution_id
+             WHERE d.fund_id = ${req.params.fundId} AND d.status NOT IN ('draft', 'cancelled')
+               AND d.distribution_date <= ${req.body.date} AND l.kind = 'gp_promote')
+            + (SELECT coalesce(sum(h.amount_cents), 0) FROM gp_promote_history h
+               WHERE h.fund_id = ${req.params.fundId} AND h.effective_date <= ${req.body.date})
+          )::bigint AS prior`,
         );
         let result;
         try {
@@ -499,17 +505,10 @@ export async function distributionRoutes(app: FastifyInstance, opts: { vault: Ba
     {
       schema: {
         params: z.object({ id: z.uuid() }),
-        body: z.object({
-          immediateDestination: z.string().regex(/^\d{9}$/),
-          immediateDestinationName: z.string().max(23),
-          immediateOrigin: z.string().max(10),
-          immediateOriginName: z.string().max(23),
-          companyName: z.string().max(16),
-          companyIdentification: z.string().max(10),
-          originatingDfiId: z.string().regex(/^\d{8}$/),
-          effectiveEntryDate: z.iso.date(),
-          secCode: z.enum(["PPD", "CCD"]).default("PPD"),
-        }),
+        // Originator fields default to the organization's saved NACHA settings.
+        body: nachaSettingsSchema
+          .partial()
+          .extend({ effectiveEntryDate: z.iso.date(), secCode: z.enum(["PPD", "CCD"]).optional() }),
       },
     },
     async (req, reply) => {
@@ -551,7 +550,16 @@ export async function distributionRoutes(app: FastifyInstance, opts: { vault: Ba
             receiverName: row.legal_name,
           });
         }
-        const b = req.body;
+        const [org] = await tx<{ nacha_settings_json: Partial<NachaSettings> }[]>`
+          SELECT nacha_settings_json FROM organizations WHERE id = ${p.organizationId}`;
+        const merged = nachaSettingsSchema.safeParse({ ...org?.nacha_settings_json, ...req.body });
+        if (!merged.success)
+          throw new HttpError(
+            400,
+            "nacha_settings_missing",
+            "Save NACHA settings for your organization, or include them in the request",
+          );
+        const b = merged.data;
         const now = new Date();
         const text = buildNachaFile({
           header: {
@@ -569,7 +577,7 @@ export async function distributionRoutes(app: FastifyInstance, opts: { vault: Ba
               companyName: b.companyName,
               companyIdentification: b.companyIdentification,
               companyEntryDescription: "DISTRIB",
-              effectiveEntryDate: b.effectiveEntryDate,
+              effectiveEntryDate: req.body.effectiveEntryDate,
               originatingDfiId: b.originatingDfiId,
               entries,
             },

@@ -43,7 +43,11 @@ const POSITION_FIELDS = [
   "contributed",
   "effective_date",
 ] as const;
-/** Historical activity against positions that already exist (import positions first). */
+/**
+ * Historical activity against positions that already exist (import positions first). Type
+ * `gp_promote` records promote the GP was paid before the platform; it needs only fund, date and
+ * amount, and feeds the catch-up of later distributions.
+ */
 const LEDGER_FIELDS = [
   "email",
   "entity_name",
@@ -56,10 +60,10 @@ const LEDGER_FIELDS = [
   "method",
   "memo",
 ] as const;
-const LEDGER_TYPES = ["contribution", "return_of_capital", "pref_paid", "profit"];
+const LEDGER_TYPES = ["contribution", "return_of_capital", "pref_paid", "profit", "gp_promote"];
 const REQUIRED: Record<Kind, readonly string[]> = {
   contacts: ["first_name", "last_name"],
-  ledger: ["fund", "class", "type", "date", "amount"],
+  ledger: ["fund", "type", "date", "amount"],
   positions: [
     "email",
     "first_name",
@@ -83,7 +87,7 @@ interface RowError {
 
 interface Plan {
   rows: number;
-  create: { contacts: number; entities: number; positions: number; ledger: number };
+  create: { contacts: number; entities: number; positions: number; ledger: number; gpPromote: number };
   existing: { contacts: number; entities: number };
   errors: RowError[];
   warnings: string[];
@@ -107,7 +111,7 @@ async function runImport(
 ): Promise<Plan> {
   const plan: Plan = {
     rows: records.length,
-    create: { contacts: 0, entities: 0, positions: 0, ledger: 0 },
+    create: { contacts: 0, entities: 0, positions: 0, ledger: 0, gpPromote: 0 },
     existing: { contacts: 0, entities: 0 },
     errors: [],
     warnings: [],
@@ -192,6 +196,24 @@ async function runImport(
       if (r.type && !LEDGER_TYPES.includes(ltype))
         err(row, "type", `Must be one of ${LEDGER_TYPES.join(", ")}`);
       if (r.date && !isDate(r.date)) err(row, "date", "Use YYYY-MM-DD");
+      if (ltype === "gp_promote") {
+        let promote = 0n;
+        try {
+          promote = r.amount ? parseDollars(r.amount) : 0n;
+          if (promote <= 0n) err(row, "amount", "Must be positive");
+        } catch {
+          err(row, "amount", "Invalid amount");
+        }
+        const pFund = r.fund ? funds.get(r.fund.toLowerCase()) : undefined;
+        if (r.fund && !pFund) err(row, "fund", `No fund named "${r.fund}"`);
+        if (plan.errors.length > before || !pFund) continue;
+        plan.create.gpPromote++;
+        if (batchId)
+          await tx`INSERT INTO gp_promote_history (organization_id, fund_id, effective_date, amount_cents, memo, import_batch_id, created_by)
+                   VALUES (${org}, ${pFund}, ${r.date!}, ${promote.toString()}, ${r.memo || "Imported history"}, ${batchId}, ${p.userId})`;
+        continue;
+      }
+      if (!r.class) err(row, "class", "Required");
       if (!r.tax_id && !(r.email && r.entity_name))
         err(row, "tax_id", "Give tax_id, or email and entity_name, to identify the investor");
       if (r.tax_id && !isValidTaxId(r.tax_id)) err(row, "tax_id", "Invalid SSN/EIN");

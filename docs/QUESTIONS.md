@@ -62,23 +62,17 @@ could continue; answer or override any of them and I'll adjust.
 
 ## Capital and distributions
 
-22. **Prior GP promote.** A new distribution feeds the GP's promote from earlier confirmed
-    distributions of the same fund into the catch-up calculation, so the GP is never caught up
-    twice. Promote earned before the platform (imported history) needs to be entered in the
-    request (`priorGpProfitCents`) or imported. Should imports carry a GP promote ledger?
-23. **When ledger entries are written.** Investor ledger entries (return of capital, pref paid,
-    profit) are written when a line is marked paid, not when the distribution is confirmed. So a
-    confirmed-but-unpaid distribution doesn't reduce capital in the next waterfall run. Is that
-    the behavior you want, or should confirmation count?
-24. **NACHA originator settings.** The NACHA export takes ODFI and company IDs in the request
-    body. Should they be stored per organization (migration 0005 adds `nacha_settings_json`, which
-    is unused so far)?
-25. **Dual control default.** `dual_control_distributions` defaults to **on** for every org: a
-    distribution must be authorized by a different admin than the one who created or confirmed
-    it. Single-admin shops will need to turn it off. Is on the right default?
-26. **E-sign provider.** The POC signs a canonical JSON document (hash-bound) in-house. Do you want
-    PDF rendering next (pdf-lib, in-house), or integration with an open-source signing service
-    behind the same interface?
+22. ~~Prior GP promote~~ **Answered:** the ledger import accepts `gp_promote` rows (fund, date,
+    amount). They're stored per fund and counted by the catch-up together with promote from
+    earlier distributions; rolling back the import removes them.
+23. ~~When ledger entries are written~~ **Answered:** keep: balances change when a line is marked
+    paid.
+24. ~~NACHA originator settings~~ **Answered:** saved per organization (`GET/PUT
+/v1/settings/nacha`, a bank change: second-factor step-up, audited). The export uses them,
+    and the export dialog prefills them and offers to save new or changed details.
+25. ~~Dual control default~~ **Answered:** keep on by default.
+26. ~~E-sign provider~~ **Answered:** generate subscription PDFs in-house next. An external signing
+    service is tracked in `docs/FUTURE_TASKS.md`.
 
 ## Documents, worker, web
 

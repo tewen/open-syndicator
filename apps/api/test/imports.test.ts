@@ -170,4 +170,69 @@ describe("imports", () => {
     const after = await gp.c.ok("GET", `/v1/funds/${fund.id}/cap-table`);
     expect(after.positions[0]).toMatchObject({ contributedCents: "0", unfundedCents: "10000000" });
   });
+  it("ledger: imported GP promote history feeds the catch-up of later distributions", async () => {
+    const gp = await gpWithMfa(env.app);
+    const { fund } = await gp.c.ok("POST", "/v1/funds", { name: "Promote Fund" }, 201);
+    const { class: cls } = await gp.c.ok(
+      "POST",
+      `/v1/funds/${fund.id}/classes`,
+      { name: "A", unitPriceCents: "100", classOwnershipPct: "1" },
+      201,
+    );
+    await gp.c.ok(
+      "POST",
+      "/v1/imports",
+      {
+        kind: "positions",
+        dryRun: false,
+        csv: "email,first_name,last_name,entity_name,fund,class,commitment,contributed,effective_date\nsol@example.test,Sol,Ray,Sol Ray,Promote Fund,A,1000000,1000000,2025-01-01",
+      },
+      201,
+    );
+    const tiers = [
+      { id: "roc", type: "return_of_capital", classes: [cls.id] },
+      { id: "pref", type: "preferred_return", classes: [cls.id], rate: "0.08" },
+      { id: "catchup", type: "catch_up", classes: [cls.id], targetGpShare: "0.20" },
+      { id: "split", type: "split", classes: [cls.id], gpShare: "0.20" },
+    ];
+    const { plan } = await gp.c.ok(
+      "POST",
+      `/v1/funds/${fund.id}/waterfall-plans`,
+      { name: "W3", tiers },
+      201,
+    );
+    const draft = async () =>
+      (
+        await gp.c.ok(
+          "POST",
+          `/v1/funds/${fund.id}/distributions`,
+          { planId: plan.id, date: "2026-01-01", amountCents: "150000000" },
+          201,
+        )
+      ).distribution.byTier;
+
+    // W3 without history: the GP catches up $20,000.
+    expect((await draft()).catchup).toEqual({ lpCents: "0", gpCents: "2000000" });
+
+    // Missing class is fine for gp_promote rows; it's still required for investor rows.
+    const csv =
+      "fund,class,type,date,amount\nPromote Fund,,gp_promote,2025-06-30,20000\nPromote Fund,,profit,2025-06-30,1";
+    const dry = await gp.c.call("POST", "/v1/imports", { kind: "ledger", csv, dryRun: true });
+    expect(dry.json().errors).toContainEqual({ row: 2, field: "class", message: "Required" });
+    const commit = await gp.c.ok(
+      "POST",
+      "/v1/imports",
+      { kind: "ledger", csv: csv.split("\n").slice(0, 2).join("\n"), dryRun: false },
+      201,
+    );
+    expect(commit.create.gpPromote).toBe(1);
+
+    // $20,000 of promote already paid: no further catch-up; the rest splits 80/20.
+    const withHistory = await draft();
+    expect(withHistory.catchup).toBeUndefined();
+    expect(withHistory.split).toEqual({ lpCents: "33600000", gpCents: "8400000" });
+
+    await gp.c.ok("POST", `/v1/imports/${commit.batchId}/rollback`);
+    expect((await draft()).catchup).toEqual({ lpCents: "0", gpCents: "2000000" });
+  });
 });

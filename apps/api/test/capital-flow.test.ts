@@ -206,6 +206,23 @@ describe("distribution run (DIST-02/03, test W3 through the API)", () => {
     const res = await gp.c.call("POST", `/v1/distributions/${distribution.id}/exports/nacha`, nachaBody);
     expect(res.statusCode, res.body).toBe(200);
     expect(validateNachaFile(res.body)).toEqual({ ok: true, errors: [] });
+
+    // Saved per organization: later exports need only the effective date.
+    const dateOnly = { effectiveEntryDate: "2026-01-05" };
+    const unsaved = await gp.c.call("POST", `/v1/distributions/${distribution.id}/exports/nacha`, dateOnly);
+    expect(unsaved.json().error.code).toBe("nacha_settings_missing");
+    expect((await gp.c.ok("GET", "/v1/settings/nacha")).settings).toBeNull();
+    const { effectiveEntryDate: _date, ...originator } = nachaBody;
+    await gp.c.ok("PUT", "/v1/settings/nacha", originator);
+    expect((await gp.c.ok("GET", "/v1/settings/nacha")).settings).toMatchObject(originator);
+    const fromSettings = await gp.c.call(
+      "POST",
+      `/v1/distributions/${distribution.id}/exports/nacha`,
+      dateOnly,
+    );
+    expect(fromSettings.statusCode, fromSettings.body).toBe(200);
+    expect(fromSettings.body.split("\n")[0]).toContain("TEST BANK");
+    expect(validateNachaFile(fromSettings.body)).toEqual({ ok: true, errors: [] });
     expect(
       res.body
         .split("\n")

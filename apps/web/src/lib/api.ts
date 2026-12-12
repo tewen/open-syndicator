@@ -492,7 +492,8 @@ export interface MarkPaidRequest {
   checkNumbers?: Record<string, string>;
   status?: "success" | "mailed" | "manual" | "pending";
 }
-export interface NachaExportRequest {
+/** Originator details saved once per organization (GET/PUT /v1/settings/nacha). */
+export interface NachaSettings {
   immediateDestination: string;
   immediateDestinationName: string;
   immediateOrigin: string;
@@ -500,8 +501,11 @@ export interface NachaExportRequest {
   companyName: string;
   companyIdentification: string;
   originatingDfiId: string;
-  effectiveEntryDate: IsoDate;
   secCode?: "PPD" | "CCD";
+}
+/** Fields left out default to the saved NACHA settings. */
+export interface NachaExportRequest extends Partial<NachaSettings> {
+  effectiveEntryDate: IsoDate;
 }
 
 // Documents
@@ -627,7 +631,8 @@ export const IMPORT_FIELDS: Record<ImportKind, { fields: readonly string[]; requ
   },
   ledger: {
     fields: ["email", "entity_name", "tax_id", "fund", "class", "type", "date", "amount", "method", "memo"],
-    required: ["fund", "class", "type", "date", "amount"],
+    // class is required except for gp_promote rows (checked by the API per row).
+    required: ["fund", "type", "date", "amount"],
   },
 };
 export interface ImportRowError {
@@ -640,7 +645,7 @@ export interface ImportPlan {
   status: "dry_run" | "committed" | "rejected";
   alreadyImported?: boolean;
   rows: number;
-  create: { contacts: number; entities: number; positions: number; ledger: number };
+  create: { contacts: number; entities: number; positions: number; ledger: number; gpPromote?: number };
   existing: { contacts: number; entities: number };
   errors: ImportRowError[];
   warnings: string[];
@@ -871,6 +876,13 @@ export const capitalCallsApi = {
     }),
   close: (id: string) => apiRequest<OkResponse>(`/v1/capital-calls/${enc(id)}/close`, { method: "POST" }),
   remove: (id: string) => apiRequest<OkResponse>(`/v1/capital-calls/${enc(id)}`, { method: "DELETE" }),
+};
+
+export const settingsApi = {
+  nacha: (signal?: AbortSignal) =>
+    apiRequest<{ settings: NachaSettings | null }>("/v1/settings/nacha", sig(signal)),
+  saveNacha: (body: NachaSettings) =>
+    apiRequest<{ settings: NachaSettings }>("/v1/settings/nacha", { method: "PUT", body }),
 };
 
 export const distributionsApi = {

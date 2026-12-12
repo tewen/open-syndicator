@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { QueryView } from "@/components/data/QueryView";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input } from "@/components/ui/Input";
 import { MoneyInput } from "@/components/ui/MoneyInput";
@@ -20,10 +21,12 @@ import {
   errorMessage,
   isApiError,
   saveFile,
+  settingsApi,
   type Distribution,
   type DistributionLine,
   type MarkPaidRequest,
   type NachaExportRequest,
+  type NachaSettings,
   type WaterfallTier,
 } from "@/lib/api";
 import { formatDate, humanize, todayIso } from "@/lib/format";
@@ -204,6 +207,28 @@ function NachaDialog({ dist, onClose }: { dist: Distribution; onClose: () => voi
     secCode: "PPD",
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Prefill from the organization's saved bank details; offer to save them when new or changed.
+  const [saved, setSaved] = useState<NachaSettings | null | undefined>(undefined);
+  const [remember, setRemember] = useState(true);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    settingsApi
+      .nacha(ctrl.signal)
+      .then(({ settings }) => {
+        setSaved(settings);
+        if (settings) setForm((f) => ({ ...f, ...(settings as unknown as Record<string, string>) }));
+      })
+      .catch(() => setSaved(null));
+    return () => ctrl.abort();
+  }, []);
+  const originator = (): NachaSettings => {
+    const o = Object.fromEntries(NACHA_FIELDS.map((f) => [f.key, (form[f.key] ?? "").trim()]));
+    return { ...o, secCode: form.secCode === "CCD" ? "CCD" : "PPD" } as NachaSettings;
+  };
+  const changed =
+    saved === null ||
+    (saved !== undefined &&
+      Object.entries(originator()).some(([k, v]) => (saved as unknown as Record<string, string>)[k] !== v));
   return (
     <ConfirmDialog
       open
@@ -224,9 +249,12 @@ function NachaDialog({ dist, onClose }: { dist: Distribution; onClose: () => voi
         return !Object.keys(e).length;
       }}
       onConfirm={async () => {
-        const body = Object.fromEntries(
-          Object.entries(form).map(([k, v]) => [k, v.trim()]),
-        ) as unknown as NachaExportRequest;
+        const details = originator();
+        if (changed && remember) {
+          await settingsApi.saveNacha(details);
+          setSaved(details);
+        }
+        const body: NachaExportRequest = { ...details, effectiveEntryDate: form.effectiveEntryDate ?? "" };
         saveFile(await distributionsApi.exportNacha(dist.id, body));
         toast.show({ title: "NACHA file downloaded", tone: "success" });
       }}
@@ -259,6 +287,17 @@ function NachaDialog({ dist, onClose }: { dist: Distribution; onClose: () => voi
           { value: "CCD", label: "CCD (business accounts)" },
         ]}
       />
+      {changed ? (
+        <Checkbox
+          label={
+            saved
+              ? "Update the saved bank details for future exports"
+              : "Save these bank details for future exports"
+          }
+          checked={remember}
+          onChange={(e) => setRemember(e.target.checked)}
+        />
+      ) : null}
     </ConfirmDialog>
   );
 }

@@ -39,7 +39,8 @@ const KIND_INFO: Record<ImportKind, { label: string; description: string }> = {
   positions: { label: "Positions", description: "Investing entities and their commitments to fund classes." },
   ledger: {
     label: "Ledger history",
-    description: "Past contributions, distributions and other transactions.",
+    description:
+      "Past contributions, distributions and other transactions. Use type gp_promote, with fund, date and amount only, for promote the GP was already paid.",
   },
 };
 
@@ -76,6 +77,7 @@ function PlanSummary({ plan, committed }: { plan: ImportPlan; committed: boolean
     { label: `${verb}: entities`, value: plan.create.entities },
     { label: `${verb}: positions`, value: plan.create.positions },
     { label: `${verb}: ledger entries`, value: plan.create.ledger },
+    { label: `${verb}: GP promote entries`, value: plan.create.gpPromote ?? 0 },
   ].filter((t) => t.value > 0);
   return (
     <div className="flex flex-col gap-4">
@@ -383,7 +385,7 @@ function History({ version }: { version: number }) {
         open={!!rollingBack}
         onClose={() => setRollingBack(null)}
         title="Roll back this import"
-        description="Removes the contacts, entities, positions and ledger entries this import created. It isn't possible once records are used elsewhere, for example in a capital call or distribution."
+        description="Removes the contacts, entities, positions, ledger entries and GP promote history this import created. It isn't possible once records are used elsewhere, for example in a capital call or distribution."
         confirmLabel="Roll back"
         variant="danger"
         onConfirm={async () => {
