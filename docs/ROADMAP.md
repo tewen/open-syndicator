@@ -1,6 +1,6 @@
 # Roadmap
 
-open-syndicator is an open-source platform for real estate syndicators and private fund GPs. One
+Open Syndicator is an open-source platform for real estate syndicators and private fund GPs. One
 investor record feeds every workflow: CRM, deal rooms, subscriptions with e-sign, cap table,
 capital calls, waterfall distributions, documents and K-1s, and an LP portal. It is mobile-first
 for GPs as well as LPs.

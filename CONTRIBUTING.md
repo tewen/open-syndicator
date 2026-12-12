@@ -1,10 +1,10 @@
-# Contributing to open-syndicator
+# Contributing to Open Syndicator
 
 Thanks for helping. A few rules keep the project legally clean and the money math trustworthy.
 
 ## License and CLA
 
-open-syndicator is licensed under the [GNU AGPL-3.0](LICENSE). Before we can merge your first pull
+Open Syndicator is licensed under the [GNU AGPL-3.0](LICENSE). Before we can merge your first pull
 request you must sign the [Contributor License Agreement](CLA.md). The CLA bot will prompt you on
 the PR. The CLA lets the project steward also offer the code under commercial terms, which funds
 development of the open-source version.

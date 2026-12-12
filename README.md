@@ -1,4 +1,4 @@
-# open-syndicator
+# Open Syndicator
 
 Open-source investor management for real estate syndicators and private fund GPs: investor CRM,
 deal rooms, digital subscriptions with e-sign, cap tables, capital calls, waterfall distributions,

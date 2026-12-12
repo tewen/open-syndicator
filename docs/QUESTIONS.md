@@ -17,18 +17,15 @@ could continue; answer or override any of them and I'll adjust.
 
 ## Product and naming
 
-6. **Product name.** Is "open-syndicator" the product name too, or just the repo name?
-7. **Package scope.** Internal workspace packages are named `@os/*`. Will anything be published to
-   npm (would need a real scope)? _Default: private, unpublished._
+6. ~~Product name~~ **Answered:** the product is branded "Open Syndicator"; `open-syndicator`
+   stays as the repo and package name.
+7. ~~Package scope~~ **Answered:** nothing is published to npm; `@os/*` stays private.
 
 ## Stack (spec §7 option A)
 
-8. **ORM.** The spec allows Drizzle or Prisma. _Default: Drizzle_, because RLS, `SET LOCAL`,
-   partitioning and append-only grants need plain SQL migrations, which Drizzle handles cleanly.
-9. **API framework.** Fastify or NestJS. _Default: Fastify_ (lighter, first-class OpenAPI via
-   schemas).
-10. **Node/TypeScript versions.** Node 24, TypeScript 6.0 (TypeScript 7 isn't supported by
-    typescript-eslint yet).
+8. ~~ORM~~ **Answered:** keep Drizzle.
+9. ~~API framework~~ **Answered:** keep Fastify.
+10. ~~Node/TypeScript versions~~ **Answered:** keep Node 24 and TypeScript 6.0.
 
 ## Finance engine
 
