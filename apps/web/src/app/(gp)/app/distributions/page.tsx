@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
-import { PlaceholderPage } from "@/components/shell/PlaceholderPage";
+import { DistributionsPage } from "@/components/gp/Distributions";
+import { PageHeader } from "@/components/shell/PageHeader";
 
 export const metadata: Metadata = { title: "Distributions" };
 
 export default function Page() {
   return (
-    <PlaceholderPage
-      title="Distributions"
-      description="Calculate and pay investor distributions."
-      emptyTitle="No distributions yet"
-      emptyText="Distributions you prepare will appear here for review and approval."
-    />
+    <>
+      <PageHeader
+        title="Distributions"
+        description="Waterfall plans, distribution runs, approvals and payments."
+      />
+      <DistributionsPage />
+    </>
   );
 }

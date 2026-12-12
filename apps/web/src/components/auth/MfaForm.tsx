@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Icon } from "@/components/shell/icons";
-import { api, errorMessage, isApiError } from "@/lib/api";
+import { authApi, errorMessage, isApiError } from "@/lib/api";
 import { goToDestination } from "@/lib/auth-flow";
 import { describeWebAuthnError, getPasskeyAssertion, isWebAuthnSupported } from "@/lib/webauthn";
 import { FormAlert } from "./FormAlert";
@@ -29,7 +29,7 @@ export function MfaForm() {
     setError(null);
     setBusy("code");
     try {
-      await api.auth.verifyTotp({ code: digits });
+      await authApi.verifyTotp({ code: digits });
       await goToDestination();
     } catch (err) {
       setBusy(null);
@@ -47,9 +47,9 @@ export function MfaForm() {
     setError(null);
     setBusy("passkey");
     try {
-      const options = await api.auth.passkeyLoginOptions();
+      const options = await authApi.passkeyLoginOptions();
       const response = await getPasskeyAssertion(options);
-      await api.auth.passkeyLoginVerify({ response });
+      await authApi.passkeyLoginVerify({ response });
       await goToDestination();
     } catch (err) {
       setBusy(null);

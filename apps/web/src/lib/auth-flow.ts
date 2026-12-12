@@ -1,4 +1,4 @@
-import { api, safeNextPath } from "./api";
+import { sessionApi, safeNextPath } from "./api";
 import { homePathFor } from "./session";
 
 export function nextParam(): string | null {
@@ -11,7 +11,7 @@ export async function goToDestination(): Promise<void> {
   const next = nextParam();
   let fallback = "/app";
   try {
-    fallback = homePathFor(await api.me());
+    fallback = homePathFor(await sessionApi.me());
   } catch {
     // If /me fails, the destination page will handle it.
   }

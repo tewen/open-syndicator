@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Key, ReactNode } from "react";
 import { cx } from "@/lib/cx";
+import { ScrollRegion } from "./ScrollRegion";
 
 export interface Column<T> {
   /** Stable column id. */
@@ -70,7 +71,10 @@ export function ResponsiveTable<T>({
   return (
     <div className={className}>
       {/* Desktop / tablet: real table */}
-      <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface shadow-sm md:block">
+      <ScrollRegion
+        label={caption}
+        className="relative hidden overflow-x-auto rounded-xl border border-border bg-surface shadow-sm md:block"
+      >
         <table className="w-full border-collapse text-left text-[0.9375rem]">
           <caption className={cx(captionVisible ? "px-4 py-3 text-left font-semibold" : "sr-only")}>
             {caption}
@@ -123,7 +127,7 @@ export function ResponsiveTable<T>({
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
 
       {/* Mobile: stacked cards */}
       <section aria-label={caption} className="md:hidden">

@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { QrCode } from "@/components/ui/QrCode";
 import { Icon } from "@/components/shell/icons";
-import { api, errorMessage, isApiError, type TotpSetupResponse } from "@/lib/api";
+import { authApi, errorMessage, isApiError, type TotpSetupResponse } from "@/lib/api";
 import { goToDestination } from "@/lib/auth-flow";
 import { createPasskey, describeWebAuthnError, isWebAuthnSupported } from "@/lib/webauthn";
 import { FormAlert } from "./FormAlert";
@@ -39,9 +39,9 @@ export function SetupMfa() {
     setPasskeyError(null);
     setPasskeyBusy(true);
     try {
-      const options = await api.auth.passkeyRegisterOptions();
+      const options = await authApi.passkeyRegisterOptions();
       const response = await createPasskey(options);
-      await api.auth.passkeyRegisterVerify({ response });
+      await authApi.passkeyRegisterVerify({ response });
       setDone("passkey");
     } catch (err) {
       if (isApiError(err) && err.status === 401) return window.location.assign("/login");
@@ -55,7 +55,7 @@ export function SetupMfa() {
     setTotpError(null);
     setTotpLoading(true);
     try {
-      setTotp(await api.auth.totpSetup());
+      setTotp(await authApi.totpSetup());
     } catch (err) {
       if (isApiError(err) && err.status === 401) return window.location.assign("/login");
       setTotpError(errorMessage(err));
@@ -75,7 +75,7 @@ export function SetupMfa() {
     setTotpError(null);
     setEnabling(true);
     try {
-      await api.auth.totpEnable({ code: digits });
+      await authApi.totpEnable({ code: digits });
       setDone("totp");
     } catch (err) {
       setTotpError(

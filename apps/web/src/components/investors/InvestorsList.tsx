@@ -10,7 +10,14 @@ import { ResponsiveTable, type Column } from "@/components/ui/ResponsiveTable";
 import { Select } from "@/components/ui/Select";
 import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
-import { api, CONTACT_STATUSES, errorMessage, isApiError, type Contact, type ContactStatus } from "@/lib/api";
+import {
+  contactsApi,
+  CONTACT_STATUSES,
+  errorMessage,
+  isApiError,
+  type Contact,
+  type ContactStatus,
+} from "@/lib/api";
 
 const PAGE_SIZE = 25;
 
@@ -64,7 +71,7 @@ export function InvestorsList() {
     moreCtrl.current?.abort();
     setState({ kind: "loading" });
     setMoreError(null);
-    api.contacts
+    contactsApi
       .list({ limit: PAGE_SIZE, q: debouncedQuery, status }, ctrl.signal)
       .then((page) => {
         setItems(page.items);
@@ -85,7 +92,7 @@ export function InvestorsList() {
     setLoadingMore(true);
     setMoreError(null);
     try {
-      const page = await api.contacts.list(
+      const page = await contactsApi.list(
         { cursor: nextCursor, limit: PAGE_SIZE, q: debouncedQuery, status },
         ctrl.signal,
       );

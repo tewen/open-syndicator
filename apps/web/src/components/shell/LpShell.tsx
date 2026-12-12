@@ -11,7 +11,7 @@ import { SessionStatus } from "./SessionStatus";
 import { SkipLink } from "./SkipLink";
 import { UserMenu } from "./UserMenu";
 
-/** LP portal layout: top navigation at >=768px; bottom tab bar below. */
+/** LP portal layout: top navigation at >=1024px; bottom tab bar below. */
 export function LpShell({ children }: { children: ReactNode }) {
   const { branding, status, me } = useSession();
   const multiOrg = (me?.memberships.length ?? 0) > 1;
@@ -21,11 +21,12 @@ export function LpShell({ children }: { children: ReactNode }) {
       <SkipLink />
       <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:px-6 md:h-16">
-          <Link href="/portal" className="min-w-0 no-underline" aria-label={`${branding.name} portal home`}>
-            <Logo branding={branding} markOnly={multiOrg} className="md:hidden" />
-            <Logo branding={branding} className="hidden md:inline-flex" />
+          <Link href="/portal" className="min-w-0 no-underline">
+            <Logo branding={branding} markOnly={multiOrg} className="lg:hidden" />
+            <Logo branding={branding} className="hidden lg:inline-flex" />
+            <span className="sr-only">: portal home</span>
           </Link>
-          <nav aria-label="Main" className="hidden flex-1 md:block">
+          <nav aria-label="Main" className="hidden flex-1 lg:block">
             <ul className="flex items-center gap-1">
               {LP_NAV.map((item) => (
                 <li key={item.href}>
@@ -46,7 +47,7 @@ export function LpShell({ children }: { children: ReactNode }) {
       <main
         id="main"
         tabIndex={-1}
-        className="pb-tabbar mx-auto w-full max-w-6xl px-4 pt-6 outline-none sm:px-6 md:pb-10"
+        className="pb-tabbar mx-auto w-full max-w-6xl px-4 pt-6 outline-none sm:px-6 lg:pb-10"
       >
         <SessionStatus />
         {children}
@@ -54,10 +55,10 @@ export function LpShell({ children }: { children: ReactNode }) {
 
       <nav
         aria-label="Main"
-        className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 backdrop-blur md:hidden"
+        className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 backdrop-blur lg:hidden"
       >
         <ul className="flex h-tabbar items-stretch px-1">
-          {LP_NAV.map((item) => (
+          {LP_NAV.filter((i) => i.primary).map((item) => (
             <li key={item.href} className="flex min-w-0 flex-1">
               <TabBarLink item={item} />
             </li>

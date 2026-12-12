@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
-import { PlaceholderPage } from "@/components/shell/PlaceholderPage";
+import { LpTaxCenter } from "@/components/lp/LpDocuments";
+import { PageHeader } from "@/components/shell/PageHeader";
 
 export const metadata: Metadata = { title: "Tax Center" };
 
 export default function Page() {
   return (
-    <PlaceholderPage
-      title="Tax Center"
-      description="Tax forms such as Schedule K-1."
-      emptyTitle="No tax documents yet"
-      emptyText="Tax documents will appear here when they are issued."
-    />
+    <>
+      <PageHeader title="Tax Center" description="Tax forms such as Schedule K-1, grouped by tax year." />
+      <LpTaxCenter />
+    </>
   );
 }

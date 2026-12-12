@@ -55,6 +55,7 @@ export interface MeResponse {
   memberships: Membership[];
   activeOrganizationId: string | null;
   mfaVerified: boolean;
+  mfaEnrolled?: boolean;
 }
 
 // Auth
@@ -185,6 +186,8 @@ export interface RequestOptions {
    * auth screens themselves (a bad password is a 401 that must be shown, not redirected).
    */
   handleAuth?: boolean;
+  /** Non-2xx statuses whose JSON body is a normal result, not an error (e.g. 422 import plans). */
+  acceptStatuses?: readonly number[];
 }
 
 function buildUrl(path: string, query?: Query): string {
@@ -228,9 +231,13 @@ async function parseError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, code, message);
 }
 
-export async function apiRequest<T>(path: string, opts: RequestOptions = {}, isRetry = false): Promise<T> {
+/**
+ * Sends a request and applies the auth/MFA/step-up policy. Returns the successful Response (or one
+ * whose status is in acceptStatuses); throws ApiError otherwise.
+ */
+async function send(path: string, opts: RequestOptions, accept: string, isRetry = false): Promise<Response> {
   const { method = opts.body === undefined ? "GET" : "POST", body, query, signal, handleAuth = true } = opts;
-  const headers: Record<string, string> = { Accept: "application/json" };
+  const headers: Record<string, string> = { Accept: accept };
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
   const res = await fetch(buildUrl(path, query), {
@@ -242,11 +249,7 @@ export async function apiRequest<T>(path: string, opts: RequestOptions = {}, isR
     ...(signal ? { signal } : {}),
   });
 
-  if (res.ok) {
-    if (res.status === 204) return undefined as T;
-    const text = await res.text();
-    return (text ? JSON.parse(text) : undefined) as T;
-  }
+  if (res.ok || opts.acceptStatuses?.includes(res.status)) return res;
 
   const err = await parseError(res);
 
@@ -266,59 +269,818 @@ export async function apiRequest<T>(path: string, opts: RequestOptions = {}, isR
       }
       if (err.code === "step_up_required" && !isRetry) {
         const ok = await requestStepUp();
-        if (ok) return apiRequest<T>(path, opts, true);
+        if (ok) return send(path, opts, accept, true);
       }
     }
   }
   throw err;
 }
 
+export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  const res = await send(path, opts, "application/json");
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+export interface DownloadedFile {
+  blob: Blob;
+  filename: string;
+}
+
+/** Fetches a file response (CSV, NACHA, ...) with the same auth and step-up handling. */
+export async function apiFile(
+  path: string,
+  opts: RequestOptions = {},
+  fallbackName = "download",
+): Promise<DownloadedFile> {
+  const res = await send(path, opts, "*/*");
+  const disposition = res.headers.get("content-disposition") ?? "";
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
+  const filename = match?.[1] ? decodeURIComponent(match[1]) : fallbackName;
+  return { blob: await res.blob(), filename };
+}
+
+/** Saves a downloaded file through a temporary object URL. */
+export function saveFile({ blob, filename }: DownloadedFile): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 // ---------------------------------------------------------------------------
-// Endpoints
+// Phase 1 domain types. Money fields are integer cents as strings; rates and percentages are
+// decimal strings (e.g. "0.08"). Dates are ISO "YYYY-MM-DD"; timestamps ISO-8601.
+// ---------------------------------------------------------------------------
+
+export type IsoDate = string;
+/** Decimal number serialized as a string, e.g. "0.385432" or "1.3828". */
+export type DecimalString = string;
+
+// Funds and cap table
+export type FundStructure = "syndication" | "fund" | "spv" | "fund_of_funds";
+/** NOTE: the API returns this list in snake_case (close_date, created_at). */
+export interface Fund {
+  id: string;
+  name: string;
+  structure: FundStructure;
+  currency: string;
+  close_date: IsoDate | null;
+  created_at: IsoDateTime;
+}
+export interface CreateFundRequest {
+  name: string;
+  structure?: FundStructure;
+  currency?: string;
+  closeDate?: IsoDate | null;
+}
+export interface CreateClassRequest {
+  name: string;
+  unitPriceCents: Cents;
+  classOwnershipPct: DecimalString;
+  prefRate?: DecimalString | null;
+  priority?: number;
+}
+export interface CapTableClass {
+  id: string;
+  name: string;
+  classOwnershipPct: DecimalString;
+  unitPriceCents: Cents;
+}
+export interface CapTablePosition {
+  id: string;
+  classId: string;
+  entityId: string;
+  legalName: string;
+  units: DecimalString;
+  commitmentCents: Cents;
+  contributedCents: Cents;
+  unfundedCents: Cents;
+  effectiveDate: IsoDate;
+  classShare: DecimalString;
+  projectPct: DecimalString;
+  projectPctDisplay: string;
+}
+export interface CapTable {
+  fund: { id: string; name: string };
+  classes: CapTableClass[];
+  positions: CapTablePosition[];
+  totals: { commitmentCents: Cents; contributedCents: Cents; unfundedCents: Cents };
+  reconciles: boolean;
+}
+
+// Capital calls
+export type CapitalCallMode = "pct_of_unfunded" | "fixed_amount";
+export type CapitalCallStatus = "draft" | "active" | "closed";
+export interface CapitalCallLine {
+  id: string;
+  positionId: string;
+  legalName: string;
+  amountCents: Cents;
+  paidCents: Cents;
+  status: string;
+}
+export interface CapitalCall {
+  id: string;
+  fundId: string;
+  mode: CapitalCallMode;
+  pct: DecimalString | null;
+  totalCents: Cents;
+  paidCents: Cents;
+  dueDate: IsoDate;
+  status: CapitalCallStatus;
+  activatedQuietly: boolean;
+  lines: CapitalCallLine[];
+}
+export type CreateCapitalCallRequest =
+  | { mode: "fixed_amount"; totalCents: Cents; dueDate: IsoDate }
+  | { mode: "pct_of_unfunded"; pct: DecimalString; dueDate: IsoDate };
+export type PaymentMethod = "wire" | "ach" | "check" | "manual";
+export interface RecordPaymentRequest {
+  amountCents: Cents;
+  date: IsoDate;
+  method: PaymentMethod;
+  reference?: string;
+}
+
+// Waterfalls and distributions
+export type TierType =
+  | "return_of_capital"
+  | "preferred_return"
+  | "catch_up"
+  | "split"
+  | "irr_hurdle"
+  | "multiple_hurdle"
+  | "pro_rata"
+  | "mgmt_fee"
+  | "custom";
+export interface WaterfallTier {
+  id: string;
+  type: TierType;
+  classes: string[];
+  gpShare?: DecimalString;
+  rate?: DecimalString;
+  compounding?: "none" | "monthly" | "quarterly" | "annual";
+  dayCount?: "act365" | "act360" | "30_360" | "actact";
+  startDate?: IsoDate;
+  allocationMode?: "individual" | "pro_rata";
+  weightBy?: "contributed" | "units";
+  targetGpShare?: DecimalString;
+  feeCents?: Cents;
+  feeFromDate?: IsoDate;
+  capCents?: Cents;
+  classSplit?: Record<string, DecimalString>;
+}
+/** NOTE: the API returns plans in snake_case (used_at, created_at). */
+export interface WaterfallPlan {
+  id: string;
+  version: number;
+  name: string;
+  tiers: WaterfallTier[];
+  used_at: IsoDateTime | null;
+  created_at: IsoDateTime;
+}
+export type DistributionStatus =
+  "draft" | "confirmed" | "authorized" | "sending" | "partially_failed" | "completed" | "cancelled";
+export type DistributionClassification = "operating" | "capital_event" | "other";
+export interface DistributionLine {
+  id: string;
+  positionId: string | null;
+  participant: string;
+  legalName: string | null;
+  tierId: string;
+  kind: string;
+  amountCents: Cents;
+  deductionCents: Cents;
+  netCents: Cents;
+  overrideReason: string | null;
+  paymentStatus: string | null;
+}
+export interface Distribution {
+  id: string;
+  fundId: string;
+  planId: string;
+  date: IsoDate;
+  totalCents: Cents;
+  status: DistributionStatus;
+  classification: DistributionClassification;
+  linesTotalCents: Cents;
+  byTier: Record<string, { lpCents: Cents; gpCents: Cents }>;
+  lines: DistributionLine[];
+}
+export interface CreateDistributionRequest {
+  planId: string;
+  date: IsoDate;
+  amountCents: Cents | "clear_hurdles";
+  classification?: DistributionClassification;
+  priorGpProfitCents?: Cents;
+}
+export interface MarkPaidRequest {
+  lineIds?: string[];
+  method: "ach" | "check" | "wire" | "manual";
+  checkNumbers?: Record<string, string>;
+  status?: "success" | "mailed" | "manual" | "pending";
+}
+export interface NachaExportRequest {
+  immediateDestination: string;
+  immediateDestinationName: string;
+  immediateOrigin: string;
+  immediateOriginName: string;
+  companyName: string;
+  companyIdentification: string;
+  originatingDfiId: string;
+  effectiveEntryDate: IsoDate;
+  secCode?: "PPD" | "CCD";
+}
+
+// Documents
+export type DocumentScope = "org" | "fund" | "offering" | "entity" | "position";
+export type DocumentCategory = "k1" | "sub_doc" | "report" | "notice" | "other";
+export interface DocumentItem {
+  id: string;
+  scope: DocumentScope;
+  scopeId: string | null;
+  category: DocumentCategory;
+  title: string;
+  taxYear: number | null;
+  contentType: string;
+  sizeBytes: string | null;
+  sha256: string;
+  scanStatus: "pending" | "clean" | "infected" | "rejected" | string;
+  reviewStatus: string;
+  publishedAt: IsoDateTime | null;
+  supersededBy: string | null;
+  fundId: string | null;
+  createdAt: IsoDateTime;
+}
+export interface UploadUrlRequest {
+  scope: DocumentScope;
+  scopeId?: string | null;
+  category: DocumentCategory;
+  title: string;
+  taxYear?: number | null;
+  contentType: "application/pdf";
+  sizeBytes: number;
+  sha256: string;
+}
+export interface UploadUrlResponse {
+  documentId: string;
+  uploadUrl: string;
+  expiresInSeconds: number;
+}
+export interface SignedUrl {
+  url: string;
+  expiresInSeconds: number;
+}
+export interface LpDocumentsResponse {
+  items: DocumentItem[];
+  /** K-1s grouped by tax year ("2025": [...]). */
+  taxCenter: Record<string, DocumentItem[]>;
+}
+
+// K-1 batches. NOTE: GET /k1-batches/:id returns raw snake_case rows.
+export type K1FormType = "k1" | "1099" | "t5013";
+export interface K1Candidate {
+  entityId: string;
+  confidence: number;
+  reason: "tax_id" | "name" | "masked_tax_id+name" | "filename";
+}
+export interface K1BatchItem {
+  id: string;
+  filename: string;
+  match_status: "matched" | "resolved" | "ambiguous" | "unmatched" | "skipped" | "rejected";
+  entity_id: string | null;
+  legal_name: string | null;
+  candidates: K1Candidate[] | null;
+  document_id: string | null;
+}
+export interface K1Batch {
+  batch: {
+    id: string;
+    fund_id: string;
+    tax_year: number;
+    form_type: K1FormType;
+    status: "awaiting_upload" | "queued" | "processing" | "review" | "published" | "failed";
+    progress_done: number | null;
+    progress_total: number | null;
+    error: string | null;
+    created_at: IsoDateTime;
+  };
+  matched: K1BatchItem[];
+  ambiguous: K1BatchItem[];
+  unmatched: K1BatchItem[];
+  skipped: K1BatchItem[];
+}
+
+// Imports
+export type ImportKind = "contacts" | "positions" | "ledger";
+export const IMPORT_FIELDS: Record<ImportKind, { fields: readonly string[]; required: readonly string[] }> = {
+  contacts: {
+    fields: [
+      "first_name",
+      "last_name",
+      "email",
+      "phone",
+      "tags",
+      "status",
+      "source",
+      "relationship_started_at",
+      "relationship_notes",
+    ],
+    required: ["first_name", "last_name"],
+  },
+  positions: {
+    fields: [
+      "email",
+      "first_name",
+      "last_name",
+      "entity_name",
+      "entity_type",
+      "tax_id",
+      "fund",
+      "class",
+      "commitment",
+      "contributed",
+      "effective_date",
+    ],
+    required: [
+      "email",
+      "first_name",
+      "last_name",
+      "entity_name",
+      "fund",
+      "class",
+      "commitment",
+      "effective_date",
+    ],
+  },
+  ledger: {
+    fields: ["email", "entity_name", "tax_id", "fund", "class", "type", "date", "amount", "method", "memo"],
+    required: ["fund", "class", "type", "date", "amount"],
+  },
+};
+export interface ImportRowError {
+  row: number;
+  field: string | null;
+  message: string;
+}
+export interface ImportPlan {
+  batchId: string;
+  status: "dry_run" | "committed" | "rejected";
+  alreadyImported?: boolean;
+  rows: number;
+  create: { contacts: number; entities: number; positions: number; ledger: number };
+  existing: { contacts: number; entities: number };
+  errors: ImportRowError[];
+  warnings: string[];
+}
+export interface ImportRequest {
+  kind: ImportKind;
+  csv: string;
+  /** canonical field -> header in the file */
+  mapping?: Record<string, string>;
+  dryRun: boolean;
+}
+/** NOTE: snake_case from the API. */
+export interface ImportBatch {
+  id: string;
+  kind: ImportKind;
+  dry_run: boolean;
+  status: string;
+  summary: Omit<ImportPlan, "batchId" | "status"> | null;
+  rolled_back_at: IsoDateTime | null;
+  created_at: IsoDateTime;
+}
+
+// Communications
+export interface Audience {
+  funds?: string[];
+  offerings?: string[];
+  tags?: string[];
+  statuses?: ContactStatus[];
+}
+export interface CommunicationInput {
+  subject: string;
+  bodyMarkdown: string;
+  audience: Audience;
+  isMarketing?: boolean;
+  cc?: string[];
+  bcc?: string[];
+}
+export interface Communication extends Required<CommunicationInput> {
+  id: string;
+  scheduledFor: IsoDateTime | null;
+  sentAt: IsoDateTime | null;
+  cancelledAt: IsoDateTime | null;
+  status: "draft" | "scheduled" | "sent" | "cancelled";
+  createdAt: IsoDateTime;
+  stats?: { recipients: number; opened: number; clicked: number };
+}
+/** NOTE: snake_case from the API. */
+export interface CommunicationRecipient {
+  contact_id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  delivered_at: IsoDateTime | null;
+  opened_at: IsoDateTime | null;
+  open_count: number;
+  clicked_at: IsoDateTime | null;
+  click_count: number;
+}
+export interface LpUpdateSummary {
+  id: string;
+  subject: string;
+  sentAt: IsoDateTime;
+}
+export interface LpUpdate extends LpUpdateSummary {
+  bodyMarkdown: string;
+}
+
+// Offerings
+export type OfferingStatus = "draft" | "private" | "published" | "closed";
+export interface OfferingStats {
+  softCommittedCents: Cents;
+  softCommitCount: number;
+  hardCommittedCents: Cents;
+  softConversionRate: DecimalString | null;
+}
+export interface Offering {
+  id: string;
+  fundId: string;
+  slug: string;
+  name: string;
+  summary: string | null;
+  bodyMarkdown: string | null;
+  keyTerms: Record<string, string>;
+  exemption: "506b" | "506c";
+  status: OfferingStatus;
+  minInvestmentCents: Cents | null;
+  targetRaiseCents: Cents | null;
+  softCommitLimitCents: Cents | null;
+  visibility: { tags?: string[] };
+  fundingInstructions?: Record<string, string>;
+  stats?: OfferingStats;
+}
+export interface OfferingInput {
+  fundId: string;
+  slug: string;
+  name: string;
+  summary?: string | null;
+  bodyMarkdown?: string | null;
+  keyTerms?: Record<string, string>;
+  exemption?: "506b" | "506c";
+  status?: OfferingStatus;
+  minInvestmentCents?: Cents | null;
+  targetRaiseCents?: Cents | null;
+  softCommitLimitCents?: Cents | null;
+}
+/** NOTE: snake_case from the API. */
+export interface OfferingPipelineRow {
+  contact_id: string;
+  first_name: string;
+  last_name: string;
+  email: string | null;
+  stage: "lead" | "approved" | "declined";
+  approved_at: IsoDateTime | null;
+}
+
+// LP portal
+export interface LpHolding {
+  positionId: string;
+  fundId: string;
+  fundName: string;
+  className: string;
+  entityId: string;
+  entityName: string;
+  units: DecimalString;
+  commitmentCents: Cents;
+  contributedCents: Cents;
+  distributedCents: Cents;
+  navCents: Cents | null;
+  navAsOf: IsoDate | null;
+  projectPct: DecimalString;
+}
+export interface LpTotals {
+  contributedCents: Cents;
+  distributedCents: Cents;
+  currentValueCents: Cents;
+  irr: DecimalString | null;
+  equityMultiple: DecimalString | null;
+  dpi: DecimalString | null;
+  rvpi: DecimalString | null;
+  tvpi: DecimalString | null;
+}
+export interface LpDashboard {
+  /** True for CPA/advisor delegates, who see tax documents only. */
+  delegate?: boolean;
+  totals: LpTotals | null;
+  holdings: LpHolding[];
+}
+export interface LpTransaction {
+  date: IsoDate;
+  type: "contribution" | "return_of_capital" | "pref_paid" | "profit" | string;
+  fundName: string;
+  entityName: string;
+  amountCents: Cents;
+  method: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Endpoints, grouped so each page only bundles the groups it uses.
 // ---------------------------------------------------------------------------
 
 const noAuthRedirect = { handleAuth: false } as const;
+const sig = (signal?: AbortSignal) => (signal ? { signal } : {});
+const enc = encodeURIComponent;
 
-export const api = {
-  auth: {
-    login: (body: LoginRequest) => apiRequest<LoginResponse>("/auth/login", { body, ...noAuthRedirect }),
-    verifyTotp: (body: TotpCodeRequest) =>
-      apiRequest<OkResponse>("/auth/mfa/totp", { body, ...noAuthRedirect }),
-    passkeyLoginOptions: () =>
-      apiRequest<RequestOptionsJSON>("/auth/passkeys/login/options", { method: "POST", ...noAuthRedirect }),
-    passkeyLoginVerify: (body: PasskeyVerifyRequest<AuthenticationResponseJSON>) =>
-      apiRequest<OkResponse>("/auth/passkeys/login/verify", { body, ...noAuthRedirect }),
-    totpSetup: () => apiRequest<TotpSetupResponse>("/auth/totp/setup", { method: "POST", ...noAuthRedirect }),
-    totpEnable: (body: TotpCodeRequest) =>
-      apiRequest<OkResponse>("/auth/totp/enable", { body, ...noAuthRedirect }),
-    passkeyRegisterOptions: () =>
-      apiRequest<CreationOptionsJSON>("/auth/passkeys/register/options", {
-        method: "POST",
-        ...noAuthRedirect,
-      }),
-    passkeyRegisterVerify: (body: PasskeyVerifyRequest<RegistrationResponseJSON>) =>
-      apiRequest<OkResponse>("/auth/passkeys/register/verify", { body, ...noAuthRedirect }),
-    stepUp: (body: StepUpRequest) => apiRequest<OkResponse>("/auth/step-up", { body, ...noAuthRedirect }),
-    logout: () => apiRequest<void>("/auth/logout", { method: "POST", ...noAuthRedirect }),
-  },
-  me: (signal?: AbortSignal) => apiRequest<MeResponse>("/me", signal ? { signal } : {}),
-  session: {
-    switchOrganization: (body: SwitchOrganizationRequest) =>
-      apiRequest<OkResponse | void>("/session/organization", { body }),
-  },
-  contacts: {
-    list: (params: ListContactsParams = {}, signal?: AbortSignal) =>
-      apiRequest<Page<Contact>>("/v1/contacts", {
-        query: {
-          cursor: params.cursor ?? undefined,
-          limit: params.limit,
-          q: params.q,
-          status: params.status,
-        },
-        ...(signal ? { signal } : {}),
-      }),
-  },
+export const authApi = {
+  login: (body: LoginRequest) => apiRequest<LoginResponse>("/auth/login", { body, ...noAuthRedirect }),
+  verifyTotp: (body: TotpCodeRequest) =>
+    apiRequest<OkResponse>("/auth/mfa/totp", { body, ...noAuthRedirect }),
+  passkeyLoginOptions: () =>
+    apiRequest<RequestOptionsJSON>("/auth/passkeys/login/options", { method: "POST", ...noAuthRedirect }),
+  passkeyLoginVerify: (body: PasskeyVerifyRequest<AuthenticationResponseJSON>) =>
+    apiRequest<OkResponse>("/auth/passkeys/login/verify", { body, ...noAuthRedirect }),
+  totpSetup: () => apiRequest<TotpSetupResponse>("/auth/totp/setup", { method: "POST", ...noAuthRedirect }),
+  totpEnable: (body: TotpCodeRequest) =>
+    apiRequest<OkResponse>("/auth/totp/enable", { body, ...noAuthRedirect }),
+  passkeyRegisterOptions: () =>
+    apiRequest<CreationOptionsJSON>("/auth/passkeys/register/options", { method: "POST", ...noAuthRedirect }),
+  passkeyRegisterVerify: (body: PasskeyVerifyRequest<RegistrationResponseJSON>) =>
+    apiRequest<OkResponse>("/auth/passkeys/register/verify", { body, ...noAuthRedirect }),
+  stepUp: (body: StepUpRequest) => apiRequest<OkResponse>("/auth/step-up", { body, ...noAuthRedirect }),
+  logout: () => apiRequest<void>("/auth/logout", { method: "POST", ...noAuthRedirect }),
 };
+
+export const sessionApi = {
+  me: (signal?: AbortSignal) => apiRequest<MeResponse>("/me", sig(signal)),
+  switchOrganization: (body: SwitchOrganizationRequest) =>
+    apiRequest<OkResponse | void>("/session/organization", { body }),
+};
+
+export const contactsApi = {
+  list: (params: ListContactsParams = {}, signal?: AbortSignal) =>
+    apiRequest<Page<Contact>>("/v1/contacts", {
+      query: { cursor: params.cursor ?? undefined, limit: params.limit, q: params.q, status: params.status },
+      ...sig(signal),
+    }),
+};
+
+export const fundsApi = {
+  list: (signal?: AbortSignal) => apiRequest<{ items: Fund[] }>("/v1/funds", sig(signal)),
+  create: (body: CreateFundRequest) => apiRequest<{ fund: Fund }>("/v1/funds", { body }),
+  createClass: (fundId: string, body: CreateClassRequest) =>
+    apiRequest<{ class: unknown }>(`/v1/funds/${enc(fundId)}/classes`, { body }),
+  capTable: (fundId: string, signal?: AbortSignal) =>
+    apiRequest<CapTable>(`/v1/funds/${enc(fundId)}/cap-table`, sig(signal)),
+};
+
+export const capitalCallsApi = {
+  listForFund: (fundId: string, signal?: AbortSignal) =>
+    apiRequest<{ items: CapitalCall[] }>(`/v1/funds/${enc(fundId)}/capital-calls`, sig(signal)),
+  create: (fundId: string, body: CreateCapitalCallRequest) =>
+    apiRequest<{ capitalCall: CapitalCall }>(`/v1/funds/${enc(fundId)}/capital-calls`, { body }),
+  get: (id: string, signal?: AbortSignal) =>
+    apiRequest<{ capitalCall: CapitalCall }>(`/v1/capital-calls/${enc(id)}`, sig(signal)),
+  editLine: (id: string, lineId: string, body: { amountCents: Cents; reason: string }) =>
+    apiRequest<{ capitalCall: CapitalCall }>(`/v1/capital-calls/${enc(id)}/lines/${enc(lineId)}`, {
+      method: "PATCH",
+      body,
+    }),
+  activate: (id: string, quiet: boolean) =>
+    apiRequest<{ capitalCall: CapitalCall; noticesQueued: number }>(`/v1/capital-calls/${enc(id)}/activate`, {
+      body: { quiet },
+    }),
+  remind: (id: string) =>
+    apiRequest<{ remindersQueued: number }>(`/v1/capital-calls/${enc(id)}/remind`, { method: "POST" }),
+  recordPayment: (id: string, lineId: string, body: RecordPaymentRequest) =>
+    apiRequest<{ capitalCall: CapitalCall }>(`/v1/capital-calls/${enc(id)}/lines/${enc(lineId)}/payments`, {
+      body,
+    }),
+  close: (id: string) => apiRequest<OkResponse>(`/v1/capital-calls/${enc(id)}/close`, { method: "POST" }),
+  remove: (id: string) => apiRequest<OkResponse>(`/v1/capital-calls/${enc(id)}`, { method: "DELETE" }),
+};
+
+export const distributionsApi = {
+  plans: (fundId: string, signal?: AbortSignal) =>
+    apiRequest<{ items: WaterfallPlan[] }>(`/v1/funds/${enc(fundId)}/waterfall-plans`, sig(signal)),
+  createPlan: (fundId: string, body: { name: string; tiers: WaterfallTier[] }) =>
+    apiRequest<{ plan: { id: string; version: number } }>(`/v1/funds/${enc(fundId)}/waterfall-plans`, {
+      body,
+    }),
+  /**
+   * TODO(api): there is no endpoint that lists a fund's distributions yet. This calls the
+   * expected GET /v1/funds/:fundId/distributions and treats 404/405 as "not available".
+   */
+  listForFund: async (
+    fundId: string,
+    signal?: AbortSignal,
+  ): Promise<{ items: Distribution[]; unsupported?: true }> => {
+    try {
+      return await apiRequest<{ items: Distribution[] }>(
+        `/v1/funds/${enc(fundId)}/distributions`,
+        sig(signal),
+      );
+    } catch (err) {
+      if (isApiError(err) && (err.status === 404 || err.status === 405))
+        return { items: [], unsupported: true };
+      throw err;
+    }
+  },
+  create: (fundId: string, body: CreateDistributionRequest) =>
+    apiRequest<{ distribution: Distribution }>(`/v1/funds/${enc(fundId)}/distributions`, { body }),
+  get: (id: string, signal?: AbortSignal) =>
+    apiRequest<{ distribution: Distribution }>(`/v1/distributions/${enc(id)}`, sig(signal)),
+  editLine: (
+    id: string,
+    lineId: string,
+    body: { amountCents?: Cents; deductionCents?: Cents; reason: string },
+  ) =>
+    apiRequest<{ distribution: Distribution }>(`/v1/distributions/${enc(id)}/lines/${enc(lineId)}`, {
+      method: "PATCH",
+      body,
+    }),
+  confirm: (id: string) =>
+    apiRequest<{ distribution: Distribution }>(`/v1/distributions/${enc(id)}/confirm`, { method: "POST" }),
+  authorize: (id: string, note?: string) =>
+    apiRequest<{ distribution: Distribution }>(`/v1/distributions/${enc(id)}/authorize`, {
+      body: note ? { note } : {},
+    }),
+  markPaid: (id: string, body: MarkPaidRequest) =>
+    apiRequest<{ distribution: Distribution }>(`/v1/distributions/${enc(id)}/mark-paid`, { body }),
+  exportNacha: (id: string, body: NachaExportRequest) =>
+    apiFile(`/v1/distributions/${enc(id)}/exports/nacha`, { body }, `distribution-${id}.ach`),
+  exportPositivePay: (id: string, issuingAccountNumber: string) =>
+    apiFile(
+      `/v1/distributions/${enc(id)}/exports/positive-pay`,
+      { body: { issuingAccountNumber } },
+      "positive-pay.csv",
+    ),
+  exportRegister: (id: string) =>
+    apiFile(`/v1/distributions/${enc(id)}/exports/register`, { method: "POST" }, "payment-register.csv"),
+};
+
+export const documentsApi = {
+  list: (
+    q: {
+      scope?: DocumentScope;
+      scopeId?: string;
+      category?: DocumentCategory | "";
+      taxYear?: number | "";
+    } = {},
+    signal?: AbortSignal,
+  ) => apiRequest<{ items: DocumentItem[] }>("/v1/documents", { query: q, ...sig(signal) }),
+  uploadUrl: (body: UploadUrlRequest) => apiRequest<UploadUrlResponse>("/v1/documents/upload-url", { body }),
+  complete: (id: string) =>
+    apiRequest<{ scanStatus: string }>(`/v1/documents/${enc(id)}/complete`, { method: "POST" }),
+  publish: (id: string, notify: boolean) =>
+    apiRequest<{ ok: true; notified: number }>(`/v1/documents/${enc(id)}/publish`, { body: { notify } }),
+  approve: (id: string) => apiRequest<OkResponse>(`/v1/documents/${enc(id)}/approve`, { method: "POST" }),
+  download: (id: string) => apiRequest<SignedUrl>(`/v1/documents/${enc(id)}/download`, { method: "POST" }),
+};
+
+export const k1Api = {
+  create: (body: { fundId: string; taxYear: number; formType?: K1FormType }) =>
+    apiRequest<{ batchId: string; uploadUrl: string; expiresInSeconds: number }>("/v1/k1-batches", { body }),
+  process: (id: string) =>
+    apiRequest<{ status: string }>(`/v1/k1-batches/${enc(id)}/process`, { method: "POST" }),
+  get: (id: string, signal?: AbortSignal) => apiRequest<K1Batch>(`/v1/k1-batches/${enc(id)}`, sig(signal)),
+  resolve: (id: string, itemId: string, entityId: string | null) =>
+    apiRequest<OkResponse>(`/v1/k1-batches/${enc(id)}/items/${enc(itemId)}/resolve`, { body: { entityId } }),
+  publish: (id: string) =>
+    apiRequest<{ published: number; superseded: number }>(`/v1/k1-batches/${enc(id)}/publish`, {
+      method: "POST",
+    }),
+};
+
+export const importsApi = {
+  /** A rejected commit (row errors) comes back as 422 with the plan body, so it is not thrown. */
+  run: (body: ImportRequest) => apiRequest<ImportPlan>("/v1/imports", { body, acceptStatuses: [422] }),
+  history: (signal?: AbortSignal) => apiRequest<{ items: ImportBatch[] }>("/v1/imports", sig(signal)),
+  rollback: (id: string) =>
+    apiRequest<{ rolledBack: Record<string, number> }>(`/v1/imports/${enc(id)}/rollback`, { method: "POST" }),
+};
+
+export const communicationsApi = {
+  list: (signal?: AbortSignal) => apiRequest<{ items: Communication[] }>("/v1/communications", sig(signal)),
+  get: (id: string, signal?: AbortSignal) =>
+    apiRequest<{ communication: Communication; recipients: CommunicationRecipient[] }>(
+      `/v1/communications/${enc(id)}`,
+      sig(signal),
+    ),
+  create: (body: CommunicationInput) =>
+    apiRequest<{ communication: Communication }>("/v1/communications", { body }),
+  update: (id: string, body: Partial<CommunicationInput>) =>
+    apiRequest<{ communication: Communication }>(`/v1/communications/${enc(id)}`, { method: "PATCH", body }),
+  previewAudience: (id: string) =>
+    apiRequest<{ count: number; sample: string[] }>(`/v1/communications/${enc(id)}/audience-preview`, {
+      method: "POST",
+    }),
+  send: (id: string, scheduledFor?: IsoDateTime) =>
+    apiRequest<{ recipients: number; scheduledFor: IsoDateTime }>(`/v1/communications/${enc(id)}/send`, {
+      body: scheduledFor ? { scheduledFor } : {},
+    }),
+  cancel: (id: string) =>
+    apiRequest<{ cancelled: true; emailsRemoved: number }>(`/v1/communications/${enc(id)}/cancel`, {
+      method: "POST",
+    }),
+};
+
+export const offeringsApi = {
+  list: (signal?: AbortSignal) => apiRequest<{ items: Offering[] }>("/v1/offerings", sig(signal)),
+  get: (id: string, signal?: AbortSignal) =>
+    apiRequest<{ offering: Offering; stats: OfferingStats; pipeline: OfferingPipelineRow[] }>(
+      `/v1/offerings/${enc(id)}`,
+      sig(signal),
+    ),
+  create: (body: OfferingInput) => apiRequest<{ offering: Offering }>("/v1/offerings", { body }),
+  update: (id: string, body: Partial<OfferingInput>) =>
+    apiRequest<{ offering: Offering }>(`/v1/offerings/${enc(id)}`, { method: "PATCH", body }),
+};
+
+export const lpApi = {
+  dashboard: (signal?: AbortSignal) => apiRequest<LpDashboard>("/v1/lp/dashboard", sig(signal)),
+  transactions: (signal?: AbortSignal) =>
+    apiRequest<{ items: LpTransaction[] }>("/v1/lp/transactions", sig(signal)),
+  transactionsCsv: () => apiFile("/v1/lp/transactions", { query: { format: "csv" } }, "transactions.csv"),
+  documents: (q: { category?: DocumentCategory | ""; taxYear?: number | "" } = {}, signal?: AbortSignal) =>
+    apiRequest<LpDocumentsResponse>("/v1/lp/documents", { query: q, ...sig(signal) }),
+  downloadDocument: (id: string) =>
+    apiRequest<SignedUrl>(`/v1/lp/documents/${enc(id)}/download`, { method: "POST" }),
+  updates: (signal?: AbortSignal) => apiRequest<{ items: LpUpdateSummary[] }>("/v1/lp/updates", sig(signal)),
+  update: (id: string, signal?: AbortSignal) =>
+    apiRequest<LpUpdate>(`/v1/lp/updates/${enc(id)}`, sig(signal)),
+};
+
+// Reports
+export type ReportKind =
+  "cap_table" | "commitments" | "contributions" | "distributions" | "investor_list" | "tax_package";
+export interface ReportRequest {
+  kind: ReportKind;
+  format: "csv" | "xlsx";
+  fundId?: string;
+  from?: IsoDate;
+  to?: IsoDate;
+  taxYear?: number;
+  includeTaxIds?: boolean;
+}
+/** NOTE: snake_case from the API. */
+export interface ReportJob {
+  id: string;
+  kind: ReportKind;
+  format: "csv" | "xlsx";
+  status: "queued" | "running" | "done" | "failed" | "expired" | string;
+  row_count: number | null;
+  error: string | null;
+  created_at: IsoDateTime;
+  finished_at: IsoDateTime | null;
+  expires_at: IsoDateTime | null;
+}
+export type ReportResult =
+  | { kind: "file"; file: DownloadedFile; rows: number | null }
+  | { kind: "job"; job: { id: string; status: string; rows: number } };
+
+export const reportsApi = {
+  /** Small exports come back as a file (200); large ones become a background job (202). */
+  run: async (body: ReportRequest): Promise<ReportResult> => {
+    const res = await send("/v1/reports", { body }, "*/*");
+    if (res.status === 202)
+      return {
+        kind: "job",
+        job: ((await res.json()) as { job: { id: string; status: string; rows: number } }).job,
+      };
+    const disposition = res.headers.get("content-disposition") ?? "";
+    const match = /filename="?([^";]+)"?/i.exec(disposition);
+    const rows = res.headers.get("x-row-count");
+    return {
+      kind: "file",
+      file: { blob: await res.blob(), filename: match?.[1] ?? `${body.kind}.${body.format}` },
+      rows: rows && /^\d+$/.test(rows) ? Number(rows) : null,
+    };
+  },
+  jobs: (signal?: AbortSignal) => apiRequest<{ items: ReportJob[] }>("/v1/reports/jobs", sig(signal)),
+  downloadJob: (id: string) =>
+    apiRequest<SignedUrl>(`/v1/reports/jobs/${enc(id)}/download`, { method: "POST" }),
+};
+
+/** PUT a file straight to a presigned storage URL (no cookies, no API proxy). */
+export async function putToSignedUrl(url: string, file: Blob, contentType: string): Promise<void> {
+  const res = await fetch(url, { method: "PUT", body: file, headers: { "Content-Type": contentType } });
+  if (!res.ok) throw new ApiError(res.status, "upload_failed", "The file upload failed. Please try again.");
+}
+
+/** Lowercase hex SHA-256 of a file, computed in the browser. */
+export async function sha256Hex(file: Blob): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 /** Only allow same-site relative return paths (prevents open redirects via ?next=). */
 export function safeNextPath(next: string | null | undefined, fallback: string): string {

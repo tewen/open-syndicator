@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { api, errorMessage, setStepUpHandler } from "@/lib/api";
+import { authApi, errorMessage, setStepUpHandler } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Modal";
 import { Input } from "@/components/ui/Input";
@@ -48,7 +48,7 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
     setBusy(true);
     setError(null);
     try {
-      await api.auth.stepUp(mode === "password" ? { password: value } : { code: value.replace(/\s/g, "") });
+      await authApi.stepUp(mode === "password" ? { password: value } : { code: value.replace(/\s/g, "") });
       finish(true);
     } catch (err) {
       setError(errorMessage(err, "That didn't work. Please try again."));

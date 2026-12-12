@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
-import { PlaceholderPage } from "@/components/shell/PlaceholderPage";
+import { UpdatesList } from "@/components/gp/Updates";
+import { PageHeader } from "@/components/shell/PageHeader";
 
 export const metadata: Metadata = { title: "Updates" };
 
 export default function Page() {
   return (
-    <PlaceholderPage
-      title="Updates"
-      description="Share news and reports with investors."
-      emptyTitle="No updates yet"
-      emptyText="Investor updates you publish will appear here."
-    />
+    <>
+      <PageHeader
+        title="Updates"
+        description="Email updates to investors and prospects. Sent updates also appear in the investor portal."
+      />
+      <UpdatesList />
+    </>
   );
 }

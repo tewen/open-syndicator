@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { api, errorMessage, isApiError } from "@/lib/api";
+import { authApi, errorMessage, isApiError } from "@/lib/api";
 import { goToDestination, withNext } from "@/lib/auth-flow";
 import { FormAlert } from "./FormAlert";
 
@@ -26,7 +26,7 @@ export function LoginForm() {
     setBusy(true);
     setError(null);
     try {
-      const res = await api.auth.login({ email: email.trim(), password });
+      const res = await authApi.login({ email: email.trim(), password });
       if (res.mfaEnrollmentRequired) window.location.assign(withNext("/setup-mfa"));
       else if (res.mfaRequired) window.location.assign(withNext("/login/mfa"));
       else await goToDestination();

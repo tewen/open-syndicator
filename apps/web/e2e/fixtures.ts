@@ -1,0 +1,597 @@
+import type { Page, Route } from "@playwright/test";
+
+/** Fixture IDs (UUID-shaped like the API's). */
+export const ID = {
+  fund: "11111111-1111-4111-8111-111111111111",
+  fund2: "11111111-1111-4111-8111-222222222222",
+  classA: "22222222-2222-4222-8222-111111111111",
+  classB: "22222222-2222-4222-8222-222222222222",
+  call: "33333333-3333-4333-8333-333333333333",
+  plan: "44444444-4444-4444-8444-444444444444",
+  dist: "55555555-5555-4555-8555-555555555555",
+  doc: "66666666-6666-4666-8666-666666666666",
+  k1: "77777777-7777-4777-8777-777777777777",
+  update: "88888888-8888-4888-8888-888888888888",
+  draftUpdate: "88888888-8888-4888-8888-999999999999",
+  offering: "99999999-9999-4999-8999-999999999999",
+  entity1: "aaaaaaaa-aaaa-4aaa-8aaa-111111111111",
+  entity2: "aaaaaaaa-aaaa-4aaa-8aaa-222222222222",
+  entity3: "aaaaaaaa-aaaa-4aaa-8aaa-333333333333",
+  job: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  batch: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+};
+
+const json = (route: Route, status: number, body: unknown) =>
+  route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+
+const funds = [
+  {
+    id: ID.fund,
+    name: "Riverside Apartments LLC",
+    structure: "syndication",
+    currency: "USD",
+    close_date: "2025-06-30",
+    created_at: "2025-01-02T10:00:00Z",
+  },
+  {
+    id: ID.fund2,
+    name: "Harbor Industrial Fund I",
+    structure: "fund",
+    currency: "USD",
+    close_date: null,
+    created_at: "2025-02-02T10:00:00Z",
+  },
+];
+
+const positions = [
+  {
+    id: "p1",
+    classId: ID.classA,
+    entityId: ID.entity1,
+    legalName: "Morgan Family Trust",
+    units: "100",
+    commitmentCents: "10000000",
+    contributedCents: "7500000",
+    unfundedCents: "2500000",
+    effectiveDate: "2025-03-01",
+    classShare: "0.5",
+    projectPct: "0.35",
+    projectPctDisplay: "35.00%",
+  },
+  {
+    id: "p2",
+    classId: ID.classA,
+    entityId: ID.entity2,
+    legalName: "Chen Holdings LLC",
+    units: "100",
+    commitmentCents: "10000000",
+    contributedCents: "10000000",
+    unfundedCents: "0",
+    effectiveDate: "2025-03-01",
+    classShare: "0.5",
+    projectPct: "0.35",
+    projectPctDisplay: "35.00%",
+  },
+  {
+    id: "p3",
+    classId: ID.classB,
+    entityId: ID.entity3,
+    legalName: "Priya Raman IRA",
+    units: "50",
+    commitmentCents: "5000000",
+    contributedCents: "2500000",
+    unfundedCents: "2500000",
+    effectiveDate: "2025-04-15",
+    classShare: "1",
+    projectPct: "0.3",
+    projectPctDisplay: "30.00%",
+  },
+];
+
+const capTable = {
+  fund: { id: ID.fund, name: "Riverside Apartments LLC" },
+  classes: [
+    { id: ID.classA, name: "Class A", classOwnershipPct: "0.7", unitPriceCents: "100000" },
+    { id: ID.classB, name: "Class B", classOwnershipPct: "0.3", unitPriceCents: "100000" },
+  ],
+  positions,
+  totals: { commitmentCents: "25000000", contributedCents: "20000000", unfundedCents: "5000000" },
+  reconciles: true,
+};
+
+const call = {
+  id: ID.call,
+  fundId: ID.fund,
+  mode: "pct_of_unfunded",
+  pct: "0.25",
+  totalCents: "1250000",
+  paidCents: "625000",
+  dueDate: "2026-12-31",
+  status: "active",
+  activatedQuietly: false,
+  lines: [
+    {
+      id: "l1",
+      positionId: "p1",
+      legalName: "Morgan Family Trust",
+      amountCents: "625000",
+      paidCents: "625000",
+      status: "paid",
+    },
+    {
+      id: "l2",
+      positionId: "p3",
+      legalName: "Priya Raman IRA",
+      amountCents: "625000",
+      paidCents: "0",
+      status: "unpaid",
+    },
+  ],
+};
+
+const plan = {
+  id: ID.plan,
+  version: 2,
+  name: "Standard 8% pref, 70/30",
+  tiers: [
+    { id: "roc", type: "return_of_capital", classes: [ID.classA, ID.classB] },
+    {
+      id: "pref",
+      type: "preferred_return",
+      classes: [ID.classA, ID.classB],
+      rate: "0.08",
+      compounding: "annual",
+    },
+    { id: "split", type: "split", classes: [ID.classA, ID.classB], gpShare: "0.3" },
+  ],
+  used_at: "2026-06-30T12:00:00Z",
+  created_at: "2026-01-10T12:00:00Z",
+};
+
+const dist = {
+  id: ID.dist,
+  fundId: ID.fund,
+  planId: ID.plan,
+  date: "2026-09-30",
+  totalCents: "10000000",
+  status: "confirmed",
+  classification: "capital_event",
+  linesTotalCents: "10000000",
+  byTier: {
+    roc: { lpCents: "5000000", gpCents: "0" },
+    pref: { lpCents: "1600000", gpCents: "0" },
+    split: { lpCents: "2380000", gpCents: "1020000" },
+  },
+  lines: [
+    {
+      id: "d1",
+      positionId: "p1",
+      participant: "lp",
+      legalName: "Morgan Family Trust",
+      tierId: "roc",
+      kind: "return_of_capital",
+      amountCents: "2500000",
+      deductionCents: "0",
+      netCents: "2500000",
+      overrideReason: null,
+      paymentStatus: "unpaid",
+    },
+    {
+      id: "d2",
+      positionId: "p2",
+      participant: "lp",
+      legalName: "Chen Holdings LLC",
+      tierId: "roc",
+      kind: "return_of_capital",
+      amountCents: "2500000",
+      deductionCents: "0",
+      netCents: "2500000",
+      overrideReason: null,
+      paymentStatus: "unpaid",
+    },
+    {
+      id: "d3",
+      positionId: "p1",
+      participant: "lp",
+      legalName: "Morgan Family Trust",
+      tierId: "pref",
+      kind: "pref_paid",
+      amountCents: "1600000",
+      deductionCents: "0",
+      netCents: "1600000",
+      overrideReason: null,
+      paymentStatus: "unpaid",
+    },
+    {
+      id: "d4",
+      positionId: "p1",
+      participant: "lp",
+      legalName: "Morgan Family Trust",
+      tierId: "split",
+      kind: "profit",
+      amountCents: "2380000",
+      deductionCents: "120000",
+      netCents: "2260000",
+      overrideReason: null,
+      paymentStatus: "unpaid",
+    },
+    {
+      id: "d5",
+      positionId: null,
+      participant: "gp",
+      legalName: "Sponsor",
+      tierId: "split",
+      kind: "promote",
+      amountCents: "1020000",
+      deductionCents: "0",
+      netCents: "1020000",
+      overrideReason: null,
+      paymentStatus: null,
+    },
+  ],
+};
+
+const doc = (id: string, title: string, category: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  scope: "fund",
+  scopeId: ID.fund,
+  category,
+  title,
+  taxYear: null,
+  contentType: "application/pdf",
+  sizeBytes: "482133",
+  sha256: "ab".repeat(32),
+  scanStatus: "clean",
+  reviewStatus: "approved",
+  publishedAt: "2026-10-01T12:00:00Z",
+  supersededBy: null,
+  fundId: ID.fund,
+  createdAt: "2026-09-30T12:00:00Z",
+  ...extra,
+});
+
+const documents = [
+  doc(ID.doc, "Q3 2026 investor report", "report"),
+  doc("66666666-6666-4666-8666-000000000002", "Operating agreement", "legal", {
+    publishedAt: null,
+    reviewStatus: "pending",
+  }),
+  doc("66666666-6666-4666-8666-000000000003", "2025 Schedule K-1", "k1", { taxYear: 2025 }),
+  doc("66666666-6666-4666-8666-000000000004", "2024 Schedule K-1", "k1", { taxYear: 2024 }),
+];
+
+const k1Item = (id: string, filename: string, status: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  filename,
+  match_status: status,
+  entity_id: null,
+  legal_name: null,
+  candidates: null,
+  document_id: null,
+  ...extra,
+});
+
+const k1 = {
+  batch: {
+    id: ID.k1,
+    fund_id: ID.fund,
+    tax_year: 2025,
+    form_type: "k1",
+    status: "review",
+    progress_done: 3,
+    progress_total: 3,
+    error: null,
+  },
+  matched: [
+    k1Item("k-1", "morgan-family-trust.pdf", "matched", {
+      entity_id: ID.entity1,
+      legal_name: "Morgan Family Trust",
+    }),
+  ],
+  ambiguous: [
+    k1Item("k-2", "chen.pdf", "ambiguous", {
+      candidates: [
+        { entityId: ID.entity2, confidence: 0.82, reason: "name" },
+        { entityId: ID.entity3, confidence: 0.4, reason: "filename" },
+      ],
+    }),
+  ],
+  unmatched: [k1Item("k-3", "scan_0042.pdf", "unmatched")],
+  skipped: [],
+};
+
+const communications = [
+  {
+    id: ID.update,
+    subject: "Q3 2026 update: lease-up ahead of plan",
+    bodyMarkdown: "## Highlights\n\nOccupancy reached **94%**.",
+    audience: { statuses: ["investor"] },
+    isMarketing: false,
+    cc: [],
+    bcc: [],
+    scheduledFor: "2026-10-05T14:00:00Z",
+    sentAt: "2026-10-05T14:00:00Z",
+    cancelledAt: null,
+    status: "sent",
+    createdAt: "2026-10-04T12:00:00Z",
+    stats: { recipients: 42, opened: 30, clicked: 8 },
+  },
+  {
+    id: ID.draftUpdate,
+    subject: "Year-end tax timeline",
+    bodyMarkdown: "Draft text",
+    audience: { statuses: ["investor"] },
+    isMarketing: false,
+    cc: [],
+    bcc: [],
+    scheduledFor: null,
+    sentAt: null,
+    cancelledAt: null,
+    status: "draft",
+    createdAt: "2026-12-01T12:00:00Z",
+  },
+];
+
+const offering = {
+  id: ID.offering,
+  fundId: ID.fund,
+  slug: "riverside-apartments",
+  name: "Riverside Apartments",
+  summary: "A 120-unit value-add multifamily property.",
+  bodyMarkdown: "## Business plan\n\nRenovate units over 24 months.",
+  keyTerms: {},
+  exemption: "506b",
+  status: "published",
+  minInvestmentCents: "5000000",
+  targetRaiseCents: "800000000",
+  softCommitLimitCents: null,
+  visibility: {},
+  stats: {
+    softCommittedCents: "120000000",
+    softCommitCount: 9,
+    hardCommittedCents: "60000000",
+    softConversionRate: "0.5",
+  },
+};
+
+const lpHoldings = [
+  {
+    positionId: "p1",
+    fundId: ID.fund,
+    fundName: "Riverside Apartments LLC",
+    className: "Class A",
+    entityId: ID.entity1,
+    entityName: "Morgan Family Trust",
+    units: "100",
+    commitmentCents: "10000000",
+    contributedCents: "7500000",
+    distributedCents: "1250000",
+    navCents: "8400000",
+    navAsOf: "2026-09-30",
+    projectPct: "0.35",
+  },
+  {
+    positionId: "p9",
+    fundId: ID.fund2,
+    fundName: "Harbor Industrial Fund I",
+    className: "Class A",
+    entityId: ID.entity1,
+    entityName: "Morgan Family Trust",
+    units: "25",
+    commitmentCents: "2500000",
+    contributedCents: "2500000",
+    distributedCents: "0",
+    navCents: null,
+    navAsOf: null,
+    projectPct: "0.0125",
+  },
+];
+
+/** Route every /api/v1 call used by the GP and LP screens to in-memory fixtures. */
+export async function mockApi(
+  page: Page,
+): Promise<{ requests: Array<{ method: string; path: string; body: unknown }> }> {
+  const requests: Array<{ method: string; path: string; body: unknown }> = [];
+  await page.route("**/api/v1/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const path = url.pathname.replace(/^\/api/, "");
+    const method = req.method();
+    let body: unknown;
+    try {
+      body = req.postDataJSON();
+    } catch {
+      body = null;
+    }
+    requests.push({ method, path, body });
+    const m = (re: RegExp) => re.exec(path);
+
+    if (path.startsWith("/v1/contacts")) return route.fallback();
+    if (path === "/v1/funds" && method === "GET") return json(route, 200, { items: funds });
+    if (m(/^\/v1\/funds\/[^/]+\/cap-table$/)) return json(route, 200, capTable);
+    if (m(/^\/v1\/funds\/[^/]+\/capital-calls$/) && method === "GET")
+      return json(route, 200, { items: [call] });
+    if (m(/^\/v1\/capital-calls\/[^/]+$/) && method === "GET") return json(route, 200, { capitalCall: call });
+    if (m(/^\/v1\/funds\/[^/]+\/waterfall-plans$/) && method === "GET")
+      return json(route, 200, { items: [plan] });
+    if (m(/^\/v1\/funds\/[^/]+\/distributions$/) && method === "GET")
+      return json(route, 200, { items: [dist] });
+    if (m(/^\/v1\/distributions\/[^/]+$/) && method === "GET")
+      return json(route, 200, { distribution: dist });
+    if (m(/^\/v1\/distributions\/[^/]+\/authorize$/)) {
+      return json(route, 403, {
+        error: { code: "dual_control_required", message: "Another admin must authorize" },
+      });
+    }
+    if (path === "/v1/documents" && method === "GET") return json(route, 200, { items: documents });
+    if (m(/^\/v1\/k1-batches\/[^/]+$/) && method === "GET") return json(route, 200, k1);
+    if (path === "/v1/imports" && method === "GET") {
+      return json(route, 200, {
+        items: [
+          {
+            id: ID.batch,
+            kind: "contacts",
+            dry_run: false,
+            status: "committed",
+            summary: {
+              rows: 12,
+              create: { contacts: 12, entities: 0, positions: 0, ledger: 0 },
+              existing: { contacts: 0, entities: 0 },
+              errors: [],
+              warnings: [],
+            },
+            rolled_back_at: null,
+            created_at: "2026-11-02T15:00:00Z",
+          },
+        ],
+      });
+    }
+    if (path === "/v1/imports" && method === "POST") {
+      const b = body as { dryRun: boolean };
+      return json(route, 200, {
+        batchId: ID.batch,
+        status: b.dryRun ? "dry_run" : "committed",
+        rows: 3,
+        create: { contacts: 2, entities: 0, positions: 0, ledger: 0 },
+        existing: { contacts: 1, entities: 0 },
+        errors: [{ row: 3, field: "email", message: "Not a valid email address" }],
+        warnings: ["Ignored columns: notes"],
+      });
+    }
+    if (path === "/v1/reports/jobs") {
+      return json(route, 200, {
+        items: [
+          {
+            id: ID.job,
+            kind: "investor_list",
+            format: "xlsx",
+            status: "done",
+            row_count: 6200,
+            error: null,
+            created_at: "2026-12-01T09:00:00Z",
+            finished_at: "2026-12-01T09:01:00Z",
+            expires_at: "2026-12-08T09:01:00Z",
+          },
+        ],
+      });
+    }
+    if (path === "/v1/communications" && method === "GET") return json(route, 200, { items: communications });
+    const comm = m(/^\/v1\/communications\/([^/]+)$/);
+    if (comm && method === "GET") {
+      const c = communications.find((x) => x.id === comm[1]) ?? communications[0];
+      return json(route, 200, {
+        communication: c,
+        recipients:
+          c!.status === "sent"
+            ? [
+                {
+                  contact_id: "c1",
+                  first_name: "Dana",
+                  last_name: "Lee",
+                  email: "dana@example.com",
+                  delivered_at: "2026-10-05T14:01:00Z",
+                  opened_at: "2026-10-05T15:00:00Z",
+                  open_count: 2,
+                  clicked_at: null,
+                  click_count: 0,
+                },
+              ]
+            : [],
+      });
+    }
+    if (m(/^\/v1\/communications\/[^/]+$/) && method === "PATCH")
+      return json(route, 200, { communication: communications[1] });
+    if (m(/^\/v1\/communications\/[^/]+\/audience-preview$/))
+      return json(route, 200, { count: 42, sample: ["dana@example.com", "sam@example.com"] });
+    if (path === "/v1/offerings" && method === "GET") return json(route, 200, { items: [offering] });
+    if (m(/^\/v1\/offerings\/[^/]+$/) && method === "GET") {
+      return json(route, 200, {
+        offering,
+        stats: offering.stats,
+        pipeline: [
+          {
+            contact_id: "c1",
+            first_name: "Dana",
+            last_name: "Lee",
+            email: "dana@example.com",
+            stage: "approved",
+            approved_at: "2026-11-01T10:00:00Z",
+          },
+        ],
+      });
+    }
+    // LP portal
+    if (path === "/v1/lp/dashboard") {
+      return json(route, 200, {
+        totals: {
+          contributedCents: "10000000",
+          distributedCents: "1250000",
+          currentValueCents: "8400000",
+          irr: "0.0912",
+          equityMultiple: "0.9650",
+          dpi: "0.125",
+          rvpi: "0.84",
+          tvpi: "0.965",
+        },
+        holdings: lpHoldings,
+      });
+    }
+    if (path === "/v1/lp/transactions") {
+      return json(route, 200, {
+        items: [
+          {
+            date: "2025-03-01",
+            type: "contribution",
+            fundName: "Riverside Apartments LLC",
+            entityName: "Morgan Family Trust",
+            amountCents: "7500000",
+            method: "wire",
+          },
+          {
+            date: "2026-09-30",
+            type: "return_of_capital",
+            fundName: "Riverside Apartments LLC",
+            entityName: "Morgan Family Trust",
+            amountCents: "1250000",
+            method: "ach",
+          },
+        ],
+      });
+    }
+    if (path === "/v1/lp/documents") {
+      return json(route, 200, {
+        items: documents.filter((d) => d.publishedAt),
+        taxCenter: { "2025": [documents[2]], "2024": [documents[3]] },
+      });
+    }
+    if (path === "/v1/lp/updates")
+      return json(route, 200, {
+        items: [{ id: ID.update, subject: communications[0]!.subject, sentAt: "2026-10-05T14:00:00Z" }],
+      });
+    if (m(/^\/v1\/lp\/updates\/[^/]+$/)) {
+      return json(route, 200, {
+        id: ID.update,
+        subject: communications[0]!.subject,
+        sentAt: "2026-10-05T14:00:00Z",
+        bodyMarkdown:
+          "## Highlights\n\nOccupancy reached **94%**.\n\n<script>alert(1)</script>\n\n[Unsafe](javascript:alert(1)) and [safe](https://example.com).",
+      });
+    }
+    return json(route, 404, { error: { code: "not_found", message: `No fixture for ${method} ${path}` } });
+  });
+  return { requests };
+}
+
+/** LP session fixture. */
+export async function mockLpSession(page: Page): Promise<void> {
+  await page.route("**/api/me", (route) =>
+    json(route, 200, {
+      user: { id: "u2", email: "jordan@example.com", displayName: "Jordan Morgan" },
+      memberships: [
+        { organizationId: "o1", organizationName: "Example Capital Partners", slug: "example", role: "lp" },
+      ],
+      activeOrganizationId: "o1",
+      mfaVerified: true,
+    }),
+  );
+}

@@ -25,6 +25,7 @@ export const GP_NAV: readonly NavItem[] = [
   { href: "/app/distributions", label: "Distributions", icon: "distributions" },
   { href: "/app/documents", label: "Documents", icon: "documents" },
   { href: "/app/updates", label: "Updates", icon: "updates" },
+  { href: "/app/reports", label: "Reports", icon: "reports" },
   { href: "/app/settings", label: "Settings", icon: "settings" },
 ];
 
@@ -33,6 +34,7 @@ export const LP_NAV: readonly NavItem[] = [
   { href: "/portal/investments", label: "Investments", icon: "investments", primary: true },
   { href: "/portal/documents", label: "Documents", icon: "documents", primary: true },
   { href: "/portal/tax-center", label: "Tax Center", icon: "tax", primary: true },
+  { href: "/portal/updates", label: "Updates", icon: "updates" },
   { href: "/portal/profile", label: "Profile", icon: "profile", primary: true },
 ];
 

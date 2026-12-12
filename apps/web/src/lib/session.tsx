@@ -1,7 +1,15 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, errorMessage, isApiError, isGpRole, type Membership, type MeResponse } from "./api";
+import {
+  authApi,
+  sessionApi,
+  errorMessage,
+  isApiError,
+  isGpRole,
+  type Membership,
+  type MeResponse,
+} from "./api";
 import { brandingStyle, resolveBranding, type Branding } from "./branding";
 
 export type Audience = "gp" | "lp";
@@ -51,7 +59,7 @@ export function SessionProvider({ audience, children }: { audience: Audience; ch
 
   useEffect(() => {
     const ctrl = new AbortController();
-    api
+    sessionApi
       .me(ctrl.signal)
       .then((me) => {
         const active = activeMembershipOf(me);
@@ -81,7 +89,7 @@ export function SessionProvider({ audience, children }: { audience: Audience; ch
 
   const switchOrganization = useCallback(
     async (organizationId: string) => {
-      await api.session.switchOrganization({ organizationId });
+      await sessionApi.switchOrganization({ organizationId });
       // Full navigation so no data from the previous organization survives in client state.
       window.location.assign(audience === "gp" ? "/app" : "/portal");
     },
@@ -90,7 +98,7 @@ export function SessionProvider({ audience, children }: { audience: Audience; ch
 
   const signOut = useCallback(async () => {
     try {
-      await api.auth.logout();
+      await authApi.logout();
     } finally {
       window.location.assign("/login");
     }
