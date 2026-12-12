@@ -1,7 +1,7 @@
 import { PgBoss } from "pg-boss";
 import nodemailer from "nodemailer";
 import { createPool } from "@os/db";
-import { MemoryObjectStore, S3ObjectStore, loadConfig, processK1Batch, processReportJob } from "@os/api";
+import { createObjectStore, loadConfig, processK1Batch, processReportJob } from "@os/api";
 import { drainOutbox } from "./outbox";
 
 /**
@@ -10,13 +10,7 @@ import { drainOutbox } from "./outbox";
  */
 const config = loadConfig();
 const sql = createPool(config.databaseUrl, { max: 4 });
-const store = config.s3
-  ? new S3ObjectStore(config.s3.bucket, config.s3)
-  : process.env.NODE_ENV === "production"
-    ? (() => {
-        throw new Error("S3 storage must be configured in production");
-      })()
-    : new MemoryObjectStore();
+const store = createObjectStore(config);
 const mailer = nodemailer.createTransport({
   host: process.env.SMTP_HOST ?? "localhost",
   port: Number(process.env.SMTP_PORT ?? 1025),

@@ -285,6 +285,18 @@ export async function distributionRoutes(app: FastifyInstance, opts: { vault: Ba
     },
   );
 
+  r.get("/funds/:fundId/distributions", { schema: { params: z.object({ fundId: z.uuid() }) } }, async (req) =>
+    read(req, "distribution:read", async (tx, p) => {
+      if (!canAccessFund(p, req.params.fundId)) throw notFound();
+      const rows = await tx<DistRow[]>`
+        SELECT id, fund_id, plan_id, distribution_date::text, total_cents, status, classification, created_by, confirmed_by, authorized_by
+        FROM distributions WHERE fund_id = ${req.params.fundId} ORDER BY distribution_date DESC, created_at DESC LIMIT 200`;
+      const items = [];
+      for (const d of rows) items.push(await distDetail(tx, d));
+      return { items };
+    }),
+  );
+
   r.get("/distributions/:id", { schema: { params: z.object({ id: z.uuid() }) } }, async (req) =>
     read(req, "distribution:read", async (tx, p) => ({
       distribution: await distDetail(tx, await loadDist(tx, p, req.params.id)),

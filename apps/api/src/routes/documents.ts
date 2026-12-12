@@ -418,6 +418,43 @@ export async function documentRoutes(app: FastifyInstance, deps: DocumentDeps) {
     },
   );
 
+  r.get("/k1-batches", { schema: { querystring: z.object({ fundId: z.uuid().optional() }) } }, async (req) =>
+    read(req, "document:read", async (tx, p) => {
+      const rows = await tx<
+        {
+          id: string;
+          fund_id: string;
+          fund_name: string;
+          tax_year: number;
+          form_type: string;
+          status: string;
+          progress_done: number;
+          progress_total: number;
+          created_at: Date;
+        }[]
+      >`
+        SELECT b.id, b.fund_id, f.name AS fund_name, b.tax_year, b.form_type, b.status, b.progress_done, b.progress_total, b.created_at
+        FROM k1_batches b JOIN funds f ON f.id = b.fund_id
+        WHERE true ${req.query.fundId ? tx`AND b.fund_id = ${req.query.fundId}` : tx``}
+        ORDER BY b.created_at DESC LIMIT 100`;
+      return {
+        items: rows
+          .filter((b) => canAccessFund(p, b.fund_id))
+          .map((b) => ({
+            id: b.id,
+            fundId: b.fund_id,
+            fundName: b.fund_name,
+            taxYear: b.tax_year,
+            formType: b.form_type,
+            status: b.status,
+            progressDone: b.progress_done,
+            progressTotal: b.progress_total,
+            createdAt: b.created_at,
+          })),
+      };
+    }),
+  );
+
   r.get("/k1-batches/:id", { schema: { params: z.object({ id: z.uuid() }) } }, async (req) =>
     read(req, "document:read", async (tx) => {
       const [b] =
@@ -426,6 +463,23 @@ export async function documentRoutes(app: FastifyInstance, deps: DocumentDeps) {
       const items = await tx`
         SELECT i.id, i.filename, i.match_status, i.entity_id, e.legal_name, i.candidates_json AS candidates, i.document_id
         FROM k1_batch_items i LEFT JOIN investing_entities e ON e.id = i.entity_id WHERE i.batch_id = ${b.id} ORDER BY i.filename`;
+      // Name each candidate so reviewers can choose without looking IDs up.
+      const ids = [
+        ...new Set(items.flatMap((i) => (i.candidates as { entityId: string }[]).map((c) => c.entityId))),
+      ];
+      const names = new Map(
+        (
+          await tx<
+            { id: string; legal_name: string }[]
+          >`SELECT id, legal_name FROM investing_entities WHERE id = ANY(${ids}::uuid[])`
+        ).map((e) => [e.id, e.legal_name]),
+      );
+      for (const i of items) {
+        i.candidates = (i.candidates as { entityId: string }[]).map((c) => ({
+          ...c,
+          legalName: names.get(c.entityId) ?? null,
+        }));
+      }
       const group = (s: string[]) => items.filter((i) => s.includes(i.match_status as string));
       return {
         batch: b,

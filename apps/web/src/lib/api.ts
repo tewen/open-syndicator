@@ -875,10 +875,7 @@ export const distributionsApi = {
     apiRequest<{ plan: { id: string; version: number } }>(`/v1/funds/${enc(fundId)}/waterfall-plans`, {
       body,
     }),
-  /**
-   * TODO(api): there is no endpoint that lists a fund's distributions yet. This calls the
-   * expected GET /v1/funds/:fundId/distributions and treats 404/405 as "not available".
-   */
+  /** Lists a fund's distributions. 404/405 (an older API) is treated as "not available". */
   listForFund: async (
     fundId: string,
     signal?: AbortSignal,

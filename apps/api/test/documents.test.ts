@@ -78,6 +78,9 @@ describe("K-1 bulk upload", () => {
       entityId: positions.bob!.entityId,
       reason: "masked_tax_id+name",
     });
+    expect(review.ambiguous[0].candidates[0].legalName).toBe("bob LP");
+    const batches = await gp.c.ok("GET", `/v1/k1-batches?fundId=${fund.id}`);
+    expect(batches.items[0]).toMatchObject({ id: batchId, taxYear: 2025, status: "review" });
     expect(review.unmatched.map((i: { filename: string }) => i.filename)).toEqual(["unknown.pdf"]);
 
     // Resolve: confirm bob's suggestion, skip the unknown file.

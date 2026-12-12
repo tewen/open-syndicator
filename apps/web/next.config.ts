@@ -12,6 +12,10 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  experimental: {
+    // Uploads to the dev disk store go through the /api proxy; K-1 ZIPs can exceed the 10MB default.
+    proxyClientMaxBodySize: "60mb",
+  },
   async rewrites() {
     // Same-origin proxy so the API's session cookies stay first-party.
     return [{ source: "/api/:path*", destination: `${apiOrigin}/:path*` }];

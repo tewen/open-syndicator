@@ -22,7 +22,7 @@ Record notable design decisions and their public sources in `docs/decisions/`.
 ```sh
 corepack enable pnpm
 pnpm install
-docker compose up -d        # postgres, minio, mailpit
+docker compose up -d        # postgres, mailpit
 pnpm db:migrate
 pnpm dev
 ```

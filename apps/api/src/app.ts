@@ -29,12 +29,13 @@ import { importRoutes } from "./routes/imports";
 import { reportRoutes } from "./routes/reports";
 import { communicationRoutes, trackingRoutes } from "./routes/communications";
 import {
-  MemoryObjectStore,
+  DiskObjectStore,
   type MalwareScanner,
   type ObjectStore,
   PdfOnlyScanner,
-  S3ObjectStore,
+  createObjectStore,
 } from "./integrations/storage";
+import { devStorageRoutes } from "./routes/devStorage";
 import { type BankVault, DevBankVault } from "./integrations/bankVault";
 
 export interface AppDeps {
@@ -135,15 +136,8 @@ export async function buildApp({
   await app.register(importRoutes, { prefix: "/v1" });
   await app.register(communicationRoutes, { prefix: "/v1" });
   await app.register(trackingRoutes);
-  const objectStore =
-    store ??
-    (config.s3
-      ? new S3ObjectStore(config.s3.bucket, config.s3)
-      : process.env.NODE_ENV === "production"
-        ? (() => {
-            throw new Error("S3 storage must be configured in production");
-          })()
-        : new MemoryObjectStore());
+  const objectStore = store ?? createObjectStore(config);
+  if (objectStore instanceof DiskObjectStore) await app.register(devStorageRoutes, { store: objectStore });
   await app.register(reportRoutes, { prefix: "/v1", store: objectStore });
   await app.register(documentRoutes, {
     prefix: "/v1",

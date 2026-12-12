@@ -33,7 +33,7 @@ Requires Node 24, pnpm (via corepack) and Docker.
 ```sh
 corepack enable pnpm
 pnpm install
-docker compose up -d     # Postgres 18, MinIO (S3) and Mailpit (dev mail at http://localhost:8025)
+docker compose up -d     # Postgres 18 and Mailpit (dev mail at http://localhost:8025)
 pnpm setup:env           # writes .env with fresh local secrets (never overwrites)
 pnpm dev                 # migrates, then runs the API (:4000), worker and web app (:3000)
 pnpm seed:demo           # optional: demo org, investors, history, and printed GP/LP logins

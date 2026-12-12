@@ -1,3 +1,7 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
@@ -110,4 +114,86 @@ export class PdfOnlyScanner implements MalwareScanner {
     const head = Buffer.from(body.subarray(0, 5)).toString("latin1");
     return head === "%PDF-" ? ("clean" as const) : ("infected" as const);
   }
+}
+
+/**
+ * Development store on local disk, shared by the API and worker processes. Its "presigned" URLs
+ * point at dev-only API routes (`/dev-storage/...`) and carry an HMAC signature and expiry, so the
+ * browser upload flow works exactly as with S3. Refuses to run in production.
+ */
+export class DiskObjectStore implements ObjectStore {
+  constructor(
+    readonly root: string,
+    private readonly publicBase: string,
+    private readonly signingKey: Buffer,
+  ) {
+    if (process.env.NODE_ENV === "production") throw new Error("DiskObjectStore is for development only");
+  }
+
+  static defaultRoot(): string {
+    return (
+      process.env.DEV_STORAGE_DIR ?? fileURLToPath(new URL("../../../../.data/objects", import.meta.url))
+    );
+  }
+
+  private path(key: string): string {
+    if (!/^[A-Za-z0-9/_.-]+$/.test(key) || key.includes("..")) throw new Error("Invalid storage key");
+    return join(this.root, key);
+  }
+
+  sign(op: "put" | "get", key: string, exp: number): string {
+    return createHmac("sha256", this.signingKey).update(`${op}\n${key}\n${exp}`).digest("base64url");
+  }
+
+  verify(op: "put" | "get", key: string, exp: number, sig: string): boolean {
+    if (!Number.isFinite(exp) || exp < Date.now() / 1000) return false;
+    const want = Buffer.from(this.sign(op, key, exp));
+    const got = Buffer.from(sig);
+    return want.length === got.length && timingSafeEqual(want, got);
+  }
+
+  private url(op: "put" | "get", key: string, expiresSeconds?: number, extra = "") {
+    const exp = Math.floor(Date.now() / 1000) + clamp(expiresSeconds);
+    return `${this.publicBase}/dev-storage/${encodeURIComponent(key)}?op=${op}&exp=${exp}&sig=${this.sign(op, key, exp)}${extra}`;
+  }
+
+  async presignPut(key: string, _contentType: string, expiresSeconds?: number) {
+    return this.url("put", key, expiresSeconds);
+  }
+  async presignGet(key: string, filename: string, expiresSeconds?: number) {
+    return this.url("get", key, expiresSeconds, `&filename=${encodeURIComponent(filename)}`);
+  }
+  async head(key: string) {
+    try {
+      return { size: (await stat(this.path(key))).size };
+    } catch {
+      return null;
+    }
+  }
+  async get(key: string) {
+    return new Uint8Array(await readFile(this.path(key)));
+  }
+  async put(key: string, body: Uint8Array) {
+    const p = this.path(key);
+    await mkdir(dirname(p), { recursive: true });
+    await writeFile(p, body, { mode: 0o600 });
+  }
+}
+
+/** S3 when configured; otherwise (development only) the shared local-disk store. */
+export function createObjectStore(config: {
+  s3: {
+    endpoint?: string;
+    region?: string;
+    bucket: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+  } | null;
+  appOrigin: string;
+  sessionSecret: Buffer;
+}): ObjectStore {
+  if (config.s3) return new S3ObjectStore(config.s3.bucket, config.s3);
+  if (process.env.NODE_ENV === "production") throw new Error("S3 storage must be configured in production");
+  const key = createHmac("sha256", config.sessionSecret).update("dev-storage").digest();
+  return new DiskObjectStore(DiskObjectStore.defaultRoot(), `${config.appOrigin}/api`, key);
 }

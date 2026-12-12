@@ -12,3 +12,6 @@ playwright-report/
 test-results/
 # Planning source document (kept local; see docs/QUESTIONS.md)
 PROJECT_PLAN.pdf
+
+# Local dev object storage
+.data/

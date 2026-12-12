@@ -129,6 +129,10 @@ describe("distribution run (DIST-02/03, test W3 through the API)", () => {
     });
     expect(distribution.linesTotalCents).toBe("150000000");
 
+    const listed = await gp.c.ok("GET", `/v1/funds/${fund.id}/distributions`);
+    expect(listed.items.map((d: { id: string; status: string }) => [d.id, d.status])).toEqual([
+      [distribution.id, "draft"],
+    ]);
     await gp.c.ok("POST", `/v1/distributions/${distribution.id}/confirm`);
     // Plan is now used and immutable; a new plan save creates version 2.
     const v2 = await gp.c.ok(

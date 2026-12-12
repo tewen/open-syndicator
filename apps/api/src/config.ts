@@ -16,7 +16,7 @@ export interface Config {
   loginRateLimit: number;
   /** Public form submissions per minute per IP (10/min). */
   publicRateLimit: number;
-  /** Private object storage (S3-compatible; MinIO locally). Null when not configured. */
+  /** Private object storage (any S3-compatible service). Null in development uses the local disk store. */
   s3: {
     endpoint?: string;
     region?: string;
