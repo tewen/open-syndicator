@@ -39,6 +39,8 @@ jobs:
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Build web app and check the JS budget per route
+        run: pnpm --filter @os/web build && pnpm --filter @os/web check:bundle
 
   security:
     runs-on: ubuntu-latest

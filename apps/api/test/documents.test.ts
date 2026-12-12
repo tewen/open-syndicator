@@ -43,6 +43,36 @@ const k1Text = (name: string, tin: string) => [
 ];
 
 describe("K-1 bulk upload", () => {
+  it("rejects files that fail the malware scan: not stored, matched or resolvable", async () => {
+    const gp = await gpWithMfa(env.app);
+    const { fund } = await seedFund(env, gp.c, [
+      { name: "carol", amountCents: "10000000", fundedCents: "10000000", date: "2025-01-01" },
+    ]);
+    const zip = zipSync({
+      "carol.pdf": makePdf(k1Text("carol LP", "")),
+      "disguised.pdf": new TextEncoder().encode("MZ not really a pdf"),
+    });
+    const { batchId, uploadUrl } = await gp.c.ok(
+      "POST",
+      "/v1/k1-batches",
+      { fundId: fund.id, taxYear: 2025 },
+      201,
+    );
+    await env.store.put(
+      new URL(uploadUrl.replace("memory://put/", "http://x/")).pathname.slice(1),
+      zip,
+      "application/zip",
+    );
+    await gp.c.ok("POST", `/v1/k1-batches/${batchId}/process?inline=true`);
+    const review = await gp.c.ok("GET", `/v1/k1-batches/${batchId}`);
+    const rejected = review.skipped.find((i: { filename: string }) => i.filename === "disguised.pdf");
+    expect(rejected).toMatchObject({ match_status: "rejected" });
+    const res = await gp.c.call("POST", `/v1/k1-batches/${batchId}/items/${rejected.id}/resolve`, {
+      entityId: null,
+    });
+    expect(res.statusCode).toBe(409);
+  });
+
   it("auto-matches by tax ID, queues the rest, publishes, supersedes corrections, and isolates LPs", async () => {
     const gp = await gpWithMfa(env.app);
     const { fund, positions } = await seedFund(env, gp.c, [

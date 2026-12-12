@@ -76,21 +76,17 @@ could continue; answer or override any of them and I'll adjust.
 
 ## Documents, worker, web
 
-27. **Malware scanning.** The default scanner only checks that a file starts with a PDF header; it
-    is not a virus scanner. Should the next step be a ClamAV sidecar (docker compose), or a hosted
-    scanner from your storage provider?
-28. **Worker database role.** The worker uses the same RLS-bound `os_app` role as the API. It finds
-    due work through definer functions that return only (org, id) pairs. Production could use a
-    separate `os_worker` role. Do you want that now?
-29. **pg-boss schema.** pg-boss creates its own schema, so it connects with the owner URL
-    (`PGBOSS_DATABASE_URL`, falling back to `DATABASE_OWNER_URL`). Is that acceptable, or should
-    the schema be created by migration and pg-boss run as a narrower role?
-30. **Web JS budget.** Next 16 plus React 19 cost about 173KB gzipped before any app code. The
-    largest route is at about 195KB of the 200KB budget. Should the budget be raised for the GP app
-    (keeping 200KB for LP routes), or should we split differently?
-31. **Branding source.** Tenant branding (color, logo) is read from `/me` on the client, so the
-    default color shows briefly on first paint. Server-side branding by subdomain fixes this. Do
-    you want per-tenant subdomains in the POC?
+27. ~~Malware scanning~~ **Answered:** ClamAV. Set `CLAMAV_HOST` to scan uploads and K-1 files
+    after the PDF header check; `docker compose --profile scan up -d` runs it locally. Scan
+    errors fail closed (the file can't be published). K-1 files that fail are rejected and not
+    stored.
+28. ~~Worker database role~~ **Answered:** keep `os_app` for now; tracked in
+    `docs/FUTURE_TASKS.md` for production hardening.
+29. ~~pg-boss schema~~ **Answered:** keep for now; tracked in `docs/FUTURE_TASKS.md`.
+30. ~~Web JS budget~~ **Answered:** 300KB gzipped for GP app routes, 200KB for investor-facing
+    routes. `pnpm --filter @os/web check:bundle` enforces it after a build, and CI runs it.
+31. ~~Branding source~~ **Answered:** no per-tenant subdomains in the POC; tracked in
+    `docs/FUTURE_TASKS.md`.
 32. **Playwright browsers.** The chromium projects ran against installed Chrome
     (`PW_CHROMIUM_CHANNEL=chrome`). WebKit isn't installed locally. CI will install both. Fine to
     rely on CI for WebKit?

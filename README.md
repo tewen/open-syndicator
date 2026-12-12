@@ -51,6 +51,9 @@ pnpm create-admin --email you@example.com --name "Your Name" --org "Example Capi
 
 The password comes from `ADMIN_PASSWORD`, or a random one is printed once.
 
+Uploads are checked to be PDFs. To also scan them for viruses with ClamAV, run
+`docker compose --profile scan up -d` and set `CLAMAV_HOST=localhost` in `.env`.
+
 Tests run against a separate database (`open_syndicator_test`, created by the compose init script):
 
 ```sh

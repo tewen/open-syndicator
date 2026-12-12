@@ -10,7 +10,7 @@ import { badRequest, conflict, mutate, notFound, read } from "../lib/context";
 import { writeAudit } from "../lib/audit";
 import { matchK1 } from "../domain/k1match";
 import type { FieldCipher } from "../crypto/fieldEncryption";
-import type { MalwareScanner, ObjectStore } from "../integrations/storage";
+import { type MalwareScanner, type ObjectStore, PdfOnlyScanner } from "../integrations/storage";
 import { canAccessFund, canSeeDocCategory, type Principal } from "../policy/policy";
 import { lpEntityIds } from "./raise";
 
@@ -409,7 +409,7 @@ export async function documentRoutes(app: FastifyInstance, deps: DocumentDeps) {
       });
       if (req.query.inline) {
         await processK1Batch(
-          { sql: app.sql, store, cipher: app.config.cipher },
+          { sql: app.sql, store, cipher: app.config.cipher, scanner },
           req.principal!.organizationId,
           req.params.id,
         );
@@ -506,6 +506,7 @@ export async function documentRoutes(app: FastifyInstance, deps: DocumentDeps) {
           { match_status: string }[]
         >`SELECT match_status FROM k1_batch_items WHERE id = ${req.params.itemId} AND batch_id = ${req.params.id} FOR UPDATE`;
         if (!item) throw notFound();
+        if (item.match_status === "rejected") throw conflict("This file failed the malware scan");
         if (req.body.entityId) {
           const [e] = await tx`SELECT 1 FROM investing_entities WHERE id = ${req.body.entityId}`;
           if (!e) throw notFound();
@@ -583,11 +584,12 @@ export async function documentRoutes(app: FastifyInstance, deps: DocumentDeps) {
  * only in memory for the duration of matching (DOC-02 Sec).
  */
 export async function processK1Batch(
-  deps: { sql: Sql; store: ObjectStore; cipher: FieldCipher },
+  deps: { sql: Sql; store: ObjectStore; cipher: FieldCipher; scanner?: MalwareScanner },
   orgId: string,
   batchId: string,
 ): Promise<void> {
   const { sql, store, cipher } = deps;
+  const scanner = deps.scanner ?? new PdfOnlyScanner();
   const ctx = { orgId, userId: null };
   const batch = await withTenant(sql, ctx, async (tx) => {
     const [b] = await tx<{ id: string; storage_key: string; status: string }[]>`
@@ -624,6 +626,19 @@ export async function processK1Batch(
       const filename = path.split("/").pop()!;
       const sha = createHash("sha256").update(body).digest();
       const key = `org/${orgId}/k1/${batchId}/${sha.toString("hex")}.pdf`;
+      // Files that fail the scan are never stored, matched or published; the item records the rejection.
+      const scan = await scanner.scan(body);
+      if (scan !== "clean") {
+        await withTenant(
+          sql,
+          ctx,
+          (tx) =>
+            tx`INSERT INTO k1_batch_items (organization_id, batch_id, filename, storage_key, sha256, size_bytes, match_status)
+               VALUES (${orgId}, ${batchId}, ${filename}, ${"not-stored"}, ${sha}, ${body.length}, 'rejected')`,
+        );
+        done++;
+        continue;
+      }
       await store.put(key, body, "application/pdf");
       let text = "";
       try {
@@ -656,7 +671,7 @@ export async function processK1Batch(
         SELECT count(*) FILTER (WHERE match_status = 'matched')::int AS matched, count(*) FILTER (WHERE match_status <> 'matched')::int AS review
         FROM k1_batch_items WHERE batch_id = ${batchId}`,
       );
-      await tx`UPDATE k1_batches SET status = 'review' WHERE id = ${batchId}`;
+      await tx`UPDATE k1_batches SET status = 'review', progress_done = ${files.length} WHERE id = ${batchId}`;
       await writeAudit(
         tx,
         { organizationId: orgId, actorUserId: null, ip: null, userAgent: "worker" },

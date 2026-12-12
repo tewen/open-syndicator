@@ -17,5 +17,14 @@ services:
   mailpit:
     image: axllent/mailpit:latest
     ports: ["1025:1025", "8025:8025"]
+  # Optional virus scanning for uploads: `docker compose --profile scan up -d`, then set
+  # CLAMAV_HOST=localhost in .env. The first start downloads virus signatures (a few minutes).
+  clamav:
+    image: clamav/clamav-debian:stable # multi-arch (amd64 and arm64)
+    profiles: ["scan"]
+    ports: ["3310:3310"]
+    volumes:
+      - clamav:/var/lib/clamav
 volumes:
   pgdata:
+  clamav:

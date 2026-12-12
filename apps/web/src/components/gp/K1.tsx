@@ -183,7 +183,12 @@ function ReviewItem({
         <StatusFor status={item.match_status} />
       </div>
       {item.legal_name ? <p className="mt-1 text-sm text-fg-muted">Assigned to {item.legal_name}</p> : null}
-      {editable ? (
+      {item.match_status === "rejected" ? (
+        <p className="mt-1 text-sm text-danger">
+          This file failed the malware scan. It wasn&apos;t stored and can&apos;t be assigned.
+        </p>
+      ) : null}
+      {editable && item.match_status !== "rejected" ? (
         <div className="mt-3 flex flex-col gap-3 md:flex-row md:items-end">
           <Select
             label={`Investing entity for ${item.filename}`}

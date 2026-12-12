@@ -104,7 +104,7 @@ export class MemoryObjectStore implements ObjectStore {
   }
 }
 
-/** Malware scanning hook (DOC-01 Sec). A ClamAV adapter is planned; the default flags files for review. */
+/** Malware scanning hook (DOC-01 Sec). See `scanner.ts` for ClamAV and `createScanner`. */
 export interface MalwareScanner {
   scan(body: Uint8Array): Promise<"clean" | "infected" | "error">;
 }

@@ -2,7 +2,7 @@
 import { PgBoss } from "pg-boss";
 import nodemailer from "nodemailer";
 import { createPool } from "@os/db";
-import { createObjectStore, loadConfig, processK1Batch, processReportJob } from "@os/api";
+import { createObjectStore, createScanner, loadConfig, processK1Batch, processReportJob } from "@os/api";
 import { drainOutbox } from "./outbox";
 
 /**
@@ -12,6 +12,7 @@ import { drainOutbox } from "./outbox";
 const config = loadConfig();
 const sql = createPool(config.databaseUrl, { max: 4 });
 const store = createObjectStore(config);
+const scanner = createScanner(config);
 const mailer = nodemailer.createTransport({
   host: process.env.SMTP_HOST ?? "localhost",
   port: Number(process.env.SMTP_PORT ?? 1025),
@@ -43,7 +44,7 @@ await boss.work("k1", async () => {
   const queued = await sql<{ organization_id: string; id: string }[]>`SELECT * FROM os_queued_k1_batches(5)`;
   for (const b of queued) {
     try {
-      await processK1Batch({ sql, store, cipher: config.cipher }, b.organization_id, b.id);
+      await processK1Batch({ sql, store, cipher: config.cipher, scanner }, b.organization_id, b.id);
       console.log(`[k1] processed batch ${b.id}`);
     } catch (e) {
       console.error(`[k1] batch ${b.id} failed: ${(e as Error).message}`);

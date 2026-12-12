@@ -19,6 +19,8 @@ export interface Config {
   publicRateLimit: number;
   /** Open self-service signup (POST /auth/signup). Off by default; use `pnpm create-admin` instead. */
   allowSignup: boolean;
+  /** ClamAV daemon for upload scanning. Null: uploads get only the PDF header check. */
+  clamav: { host: string; port: number } | null;
   /** Private object storage (any S3-compatible service). Null in development uses the local disk store. */
   s3: {
     endpoint?: string;
@@ -56,6 +58,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     loginRateLimit: Number(env.LOGIN_RATE_LIMIT ?? 5),
     publicRateLimit: Number(env.PUBLIC_RATE_LIMIT ?? 10),
     allowSignup: env.ALLOW_SIGNUP === "true",
+    clamav: env.CLAMAV_HOST ? { host: env.CLAMAV_HOST, port: Number(env.CLAMAV_PORT ?? 3310) } : null,
     s3:
       env.S3_BUCKET && env.S3_ACCESS_KEY && env.S3_SECRET_KEY
         ? {

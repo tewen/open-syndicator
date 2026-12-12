@@ -33,12 +33,12 @@ import {
   DiskObjectStore,
   type MalwareScanner,
   type ObjectStore,
-  PdfOnlyScanner,
   createObjectStore,
 } from "./integrations/storage";
 import { devStorageRoutes } from "./routes/devStorage";
 import { type BankVault, DevBankVault } from "./integrations/bankVault";
 import { settingsRoutes } from "./routes/settings";
+import { createScanner } from "./integrations/scanner";
 
 export interface AppDeps {
   sql: Sql;
@@ -145,7 +145,7 @@ export async function buildApp({
   await app.register(documentRoutes, {
     prefix: "/v1",
     store: objectStore,
-    scanner: scanner ?? new PdfOnlyScanner(),
+    scanner: scanner ?? createScanner(config),
   });
   await app.register(publicRoutes);
   return app;
