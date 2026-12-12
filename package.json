@@ -17,7 +17,8 @@
     "db:migrate": "pnpm --filter @os/db migrate",
     "dev": "pnpm db:migrate && pnpm -r --parallel --filter @os/api --filter @os/worker --filter @os/web dev",
     "seed:demo": "pnpm --filter @os/api seed:demo",
-    "license:fix": "node scripts/license-headers.mjs --fix"
+    "license:fix": "node scripts/license-headers.mjs --fix",
+    "create-admin": "pnpm --filter @os/api create-admin"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

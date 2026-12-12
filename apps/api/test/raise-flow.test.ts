@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withTenant } from "@os/db";
+import { totp } from "../src/auth/totp";
 import { type TestEnv, buildTestApp, client, fundAndOffering, gpWithMfa, inviteLp, uniq } from "./helpers";
 
 let env: TestEnv;
@@ -57,11 +58,18 @@ describe("deal room gating (RAISE-01)", () => {
       wire: { bank: "Example Bank" },
     });
     expect(res.adminsNotified).toBe(1);
-    await env.sql`UPDATE sessions SET step_up_at = now() - interval '10 minutes' WHERE user_id = ${gp.userId}`;
-    const denied = await gp.c.call("PUT", `/v1/offerings/${offering.id}/funding-instructions`, {
-      wire: { bank: "Other Bank" },
-    });
-    expect(denied.json().error.code).toBe("step_up_required");
+    await env.sql`UPDATE sessions SET step_up_at = now() - interval '10 minutes',
+                  step_up_mfa_at = now() - interval '10 minutes' WHERE user_id = ${gp.userId}`;
+    const change = () =>
+      gp.c.call("PUT", `/v1/offerings/${offering.id}/funding-instructions`, { wire: { bank: "Other Bank" } });
+    expect((await change()).json().error.code).toBe("step_up_mfa_required");
+    // The password alone is not enough for wire instructions (money movement).
+    await gp.c.ok("POST", "/auth/step-up", { password: gp.password });
+    expect((await change()).json().error.code).toBe("step_up_mfa_required");
+    // An authenticator code is. (Clear the replay guard: enrollment used the current time step.)
+    await env.sql`UPDATE users SET totp_last_step = NULL WHERE id = ${gp.userId}`;
+    await gp.c.ok("POST", "/auth/step-up", { code: totp(gp.secret) });
+    expect((await change()).statusCode).toBe(200);
   });
 });
 

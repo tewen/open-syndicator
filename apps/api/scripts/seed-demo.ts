@@ -19,7 +19,8 @@ if (process.env.NODE_ENV === "production") {
   process.exit(1);
 }
 
-const config = loadConfig();
+// The seed signs up through the API, so it enables signup for this in-process app only.
+const config = loadConfig({ ...process.env, ALLOW_SIGNUP: "true" });
 const sql = createPool(config.databaseUrl, { max: 2 });
 const app = await buildApp({ sql, config });
 

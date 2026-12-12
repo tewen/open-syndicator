@@ -17,6 +17,8 @@ export interface Config {
   loginRateLimit: number;
   /** Public form submissions per minute per IP (10/min). */
   publicRateLimit: number;
+  /** Open self-service signup (POST /auth/signup). Off by default; use `pnpm create-admin` instead. */
+  allowSignup: boolean;
   /** Private object storage (any S3-compatible service). Null in development uses the local disk store. */
   s3: {
     endpoint?: string;
@@ -53,6 +55,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     absoluteSeconds: 12 * 60 * 60,
     loginRateLimit: Number(env.LOGIN_RATE_LIMIT ?? 5),
     publicRateLimit: Number(env.PUBLIC_RATE_LIMIT ?? 10),
+    allowSignup: env.ALLOW_SIGNUP === "true",
     s3:
       env.S3_BUCKET && env.S3_ACCESS_KEY && env.S3_SECRET_KEY
         ? {

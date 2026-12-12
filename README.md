@@ -42,6 +42,15 @@ pnpm seed:demo           # optional: demo org, investors, history, and printed G
 The demo seed prints a GP admin login with a TOTP secret (add it to any authenticator app) and
 an LP login. Set `DEMO_SLUG` to create more than one demo org.
 
+To create a real organization and its first admin (self-service signup is off unless
+`ALLOW_SIGNUP=true`):
+
+```sh
+pnpm create-admin --email you@example.com --name "Your Name" --org "Example Capital" --slug example
+```
+
+The password comes from `ADMIN_PASSWORD`, or a random one is printed once.
+
 Tests run against a separate database (`open_syndicator_test`, created by the compose init script):
 
 ```sh

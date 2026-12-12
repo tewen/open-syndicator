@@ -149,8 +149,11 @@ export function errorMessage(err: unknown, fallback = "Something went wrong. Ple
 // Step-up re-authentication hook
 // ---------------------------------------------------------------------------
 
-/** Resolves true when the user re-authenticated, false if they cancelled. */
-export type StepUpHandler = () => Promise<boolean>;
+/**
+ * Resolves true when the user re-authenticated, false if they cancelled.
+ * `mfa`: the action needs a second factor (authenticator code or passkey); the password won't do.
+ */
+export type StepUpHandler = (opts: { mfa: boolean }) => Promise<boolean>;
 let stepUpHandler: StepUpHandler | null = null;
 let pendingStepUp: Promise<boolean> | null = null;
 
@@ -162,10 +165,10 @@ export function setStepUpHandler(handler: StepUpHandler | null): () => void {
   };
 }
 
-function requestStepUp(): Promise<boolean> {
+function requestStepUp(mfa: boolean): Promise<boolean> {
   if (!stepUpHandler) return Promise.resolve(false);
   // Coalesce concurrent step-up requests into one dialog.
-  pendingStepUp ??= stepUpHandler().finally(() => {
+  pendingStepUp ??= stepUpHandler({ mfa }).finally(() => {
     pendingStepUp = null;
   });
   return pendingStepUp;
@@ -268,8 +271,8 @@ async function send(path: string, opts: RequestOptions, accept: string, isRetry 
         redirectTo("/setup-mfa", false);
         throw new ApiError(err.status, err.code, err.message, true);
       }
-      if (err.code === "step_up_required" && !isRetry) {
-        const ok = await requestStepUp();
+      if ((err.code === "step_up_required" || err.code === "step_up_mfa_required") && !isRetry) {
+        const ok = await requestStepUp(err.code === "step_up_mfa_required");
         if (ok) return send(path, opts, accept, true);
       }
     }

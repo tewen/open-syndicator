@@ -24,6 +24,7 @@ beforeAll(async () => {
     HMAC_KEY_BASE64: randomBytes(32).toString("base64"),
     APP_ORIGIN: "http://localhost:3000",
     LOGIN_RATE_LIMIT: "1000",
+    ALLOW_SIGNUP: "true",
   });
   sql = createPool(config.databaseUrl, { max: 4 });
   app = await buildApp({ sql, config });
@@ -51,6 +52,38 @@ function client() {
   };
   return { call };
 }
+
+describe("signup setting", () => {
+  it("rejects self-service signup unless ALLOW_SIGNUP=true", async () => {
+    const closed = await buildApp({
+      sql,
+      config: loadConfig({
+        DATABASE_URL: process.env.TEST_DATABASE_URL,
+        SESSION_SECRET: randomBytes(32).toString("base64"),
+        KEK_BASE64: randomBytes(32).toString("base64"),
+        HMAC_KEY_BASE64: randomBytes(32).toString("base64"),
+        APP_ORIGIN: "http://localhost:3000",
+      }),
+    });
+    try {
+      const res = await closed.inject({
+        method: "POST",
+        url: "/auth/signup",
+        payload: {
+          email: `closed-${suffix}@example.test`,
+          password: "correct horse battery staple",
+          displayName: "Closed",
+          organizationName: "Closed Capital",
+          organizationSlug: `closed-${suffix}`,
+        },
+      });
+      expect(res.statusCode).toBe(403);
+      expect(res.json().error.code).toBe("signup_disabled");
+    } finally {
+      await closed.close();
+    }
+  });
+});
 
 async function signupWithTotp(name: string) {
   const c = client();

@@ -14,6 +14,8 @@ export interface SessionRow {
   kind: "pending_mfa" | "full";
   mfa_verified_at: Date | null;
   step_up_at: Date | null;
+  /** Last step-up with a second factor (TOTP or passkey). */
+  step_up_mfa_at: Date | null;
   last_seen_at: Date;
   absolute_expires_at: Date;
   idle_timeout_seconds: number;
@@ -41,10 +43,11 @@ export async function createSession(
 ): Promise<{ token: string; session: SessionRow }> {
   const token = randomBytes(32).toString("base64url");
   const [session] = await sql<SessionRow[]>`
-    INSERT INTO sessions (token_hash, user_id, kind, mfa_verified_at, step_up_at, active_org_id,
+    INSERT INTO sessions (token_hash, user_id, kind, mfa_verified_at, step_up_at, step_up_mfa_at, active_org_id,
                           absolute_expires_at, idle_timeout_seconds, ip, user_agent)
     VALUES (${hashToken(token)}, ${opts.userId}, ${opts.kind},
-            ${opts.mfaVerified ? new Date() : null}, ${opts.mfaVerified ? new Date() : null}, ${opts.activeOrgId},
+            ${opts.mfaVerified ? new Date() : null}, ${opts.mfaVerified ? new Date() : null},
+            ${opts.mfaVerified ? new Date() : null}, ${opts.activeOrgId},
             now() + make_interval(secs => ${opts.absoluteSeconds}), ${opts.idleSeconds}, ${opts.ip}, ${opts.userAgent})
     RETURNING *`;
   return { token, session: session! };
@@ -71,6 +74,7 @@ export async function rotateSession(
   sessionId: string,
   changes: Partial<Pick<SessionRow, "kind" | "active_org_id" | "idle_timeout_seconds">> & {
     mfaVerified?: boolean;
+    /** A second factor (TOTP or passkey) was just verified: counts as a step-up of either kind. */
     stepUp?: boolean;
   },
 ): Promise<{ token: string; session: SessionRow }> {
@@ -83,6 +87,7 @@ export async function rotateSession(
       idle_timeout_seconds = coalesce(${changes.idle_timeout_seconds ?? null}, idle_timeout_seconds),
       mfa_verified_at = CASE WHEN ${changes.mfaVerified ?? false} THEN now() ELSE mfa_verified_at END,
       step_up_at = CASE WHEN ${changes.stepUp ?? false} THEN now() ELSE step_up_at END,
+      step_up_mfa_at = CASE WHEN ${changes.stepUp ?? false} THEN now() ELSE step_up_mfa_at END,
       last_seen_at = now()
     WHERE id = ${sessionId} AND revoked_at IS NULL
     RETURNING *`;
@@ -90,8 +95,11 @@ export async function rotateSession(
   return { token, session };
 }
 
-export async function markStepUp(sql: Sql, sessionId: string): Promise<void> {
-  await sql`UPDATE sessions SET step_up_at = now() WHERE id = ${sessionId}`;
+/** Record a step-up. `mfa`: verified with a second factor rather than the password. */
+export async function markStepUp(sql: Sql, sessionId: string, opts: { mfa: boolean }): Promise<void> {
+  await sql`UPDATE sessions SET step_up_at = now(),
+              step_up_mfa_at = CASE WHEN ${opts.mfa} THEN now() ELSE step_up_mfa_at END
+            WHERE id = ${sessionId}`;
 }
 
 export async function revokeSession(sql: Sql, sessionId: string): Promise<void> {

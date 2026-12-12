@@ -114,6 +114,18 @@ export const STEP_UP_ACTIONS: ReadonlySet<Action> = new Set<Action>([
   "audit:export",
   "members:manage",
 ]);
+/**
+ * Money movement and bank changes: the step-up must use a second factor (TOTP or passkey); the
+ * account password alone is not enough (QUESTIONS.md #19).
+ */
+export const STEP_UP_MFA_ACTIONS: ReadonlySet<Action> = new Set<Action>([
+  "payment:export",
+  "distribution:authorize",
+  "bank:write",
+  "lp:bank",
+  "funding_instructions:write",
+]);
+
 export const STEP_UP_MAX_AGE_MS = 5 * 60 * 1000;
 
 export interface Scopes {
@@ -137,6 +149,8 @@ export interface Principal {
   /** Has at least one MFA factor (TOTP or passkey). */
   mfaEnrolled: boolean;
   stepUpAt: Date | null;
+  /** Last step-up with a second factor. */
+  stepUpMfaAt: Date | null;
 }
 
 export function isGpRole(role: Role): boolean {
@@ -145,7 +159,15 @@ export function isGpRole(role: Role): boolean {
 
 export type Decision =
   | { allow: true }
-  | { allow: false; code: "forbidden" | "mfa_required" | "mfa_enrollment_required" | "step_up_required" };
+  | {
+      allow: false;
+      code:
+        | "forbidden"
+        | "mfa_required"
+        | "mfa_enrollment_required"
+        | "step_up_required"
+        | "step_up_mfa_required";
+    };
 
 export function decide(p: Principal | null, action: Action, now = new Date()): Decision {
   if (!p) return { allow: false, code: "forbidden" };
@@ -153,10 +175,13 @@ export function decide(p: Principal | null, action: Action, now = new Date()): D
   if (isGpRole(p.role) && !p.mfaEnrolled) return { allow: false, code: "mfa_enrollment_required" };
   if (isGpRole(p.role) && !p.mfaVerified) return { allow: false, code: "mfa_required" };
   if (!MATRIX[p.role].has(action)) return { allow: false, code: "forbidden" };
-  if (STEP_UP_ACTIONS.has(action)) {
-    if (!p.stepUpAt || now.getTime() - p.stepUpAt.getTime() > STEP_UP_MAX_AGE_MS) {
-      return { allow: false, code: "step_up_required" };
-    }
+  const fresh = (at: Date | null) => at !== null && now.getTime() - at.getTime() <= STEP_UP_MAX_AGE_MS;
+  if (STEP_UP_MFA_ACTIONS.has(action)) {
+    // LPs may not have a second factor yet; they must set one up first.
+    if (!p.mfaEnrolled) return { allow: false, code: "mfa_enrollment_required" };
+    if (!fresh(p.stepUpMfaAt)) return { allow: false, code: "step_up_mfa_required" };
+  } else if (STEP_UP_ACTIONS.has(action) && !fresh(p.stepUpAt)) {
+    return { allow: false, code: "step_up_required" };
   }
   return { allow: true };
 }

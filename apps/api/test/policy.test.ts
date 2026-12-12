@@ -5,6 +5,7 @@ import {
   ACTIONS,
   ROLES,
   STEP_UP_ACTIONS,
+  STEP_UP_MFA_ACTIONS,
   decide,
   isGpRole,
   roleAllows,
@@ -21,6 +22,7 @@ const principal = (role: Role, extra: Partial<Principal> = {}): Principal => ({
   mfaVerified: true,
   mfaEnrolled: true,
   stepUpAt: new Date(),
+  stepUpMfaAt: new Date(),
   ...extra,
 });
 
@@ -95,16 +97,42 @@ describe("MFA and step-up gates", () => {
 
   it("money movement and exports require re-auth within 5 minutes", () => {
     const now = new Date("2026-01-01T00:10:00Z");
-    const stale = principal("gp_admin", { stepUpAt: new Date("2026-01-01T00:04:59Z") });
-    const fresh = principal("gp_admin", { stepUpAt: new Date("2026-01-01T00:05:01Z") });
+    const staleAt = new Date("2026-01-01T00:04:59Z");
+    const freshAt = new Date("2026-01-01T00:05:01Z");
+    const stale = principal("gp_admin", { stepUpAt: staleAt, stepUpMfaAt: staleAt });
+    const fresh = principal("gp_admin", { stepUpAt: freshAt, stepUpMfaAt: freshAt });
     for (const a of STEP_UP_ACTIONS) {
       if (!roleAllows("gp_admin", a)) continue;
-      expect(decide(stale, a, now)).toEqual({ allow: false, code: "step_up_required" });
+      const code = STEP_UP_MFA_ACTIONS.has(a) ? "step_up_mfa_required" : "step_up_required";
+      expect(decide(stale, a, now)).toEqual({ allow: false, code });
       expect(decide(fresh, a, now).allow).toBe(true);
     }
     expect(STEP_UP_ACTIONS.has("payment:export")).toBe(true);
     expect(STEP_UP_ACTIONS.has("distribution:authorize")).toBe(true);
     expect(STEP_UP_ACTIONS.has("bank:write")).toBe(true);
+  });
+
+  it("money movement and bank changes need a second factor; a password step-up is not enough", () => {
+    const now = new Date("2026-01-01T00:10:00Z");
+    const passwordOnly = principal("gp_admin", {
+      stepUpAt: new Date("2026-01-01T00:09:00Z"),
+      stepUpMfaAt: new Date("2026-01-01T00:01:00Z"),
+    });
+    for (const a of [
+      "payment:export",
+      "distribution:authorize",
+      "bank:write",
+      "funding_instructions:write",
+    ] as const) {
+      expect(STEP_UP_MFA_ACTIONS.has(a)).toBe(true);
+      expect(decide(passwordOnly, a, now)).toEqual({ allow: false, code: "step_up_mfa_required" });
+    }
+    // Ordinary exports accept a password step-up.
+    expect(decide(passwordOnly, "report:export", now).allow).toBe(true);
+    expect(decide(passwordOnly, "audit:export", now).allow).toBe(true);
+    // An LP without a second factor must set one up before changing bank details.
+    const lp = principal("lp_investor", { mfaEnrolled: false, mfaVerified: false, stepUpMfaAt: null });
+    expect(decide(lp, "lp:bank", now)).toEqual({ allow: false, code: "mfa_enrollment_required" });
   });
 
   it("no principal → forbidden", () => {

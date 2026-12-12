@@ -26,6 +26,7 @@ export async function buildTestApp(): Promise<TestEnv> {
     HMAC_KEY_BASE64: randomBytes(32).toString("base64"),
     APP_ORIGIN: "http://localhost:3000",
     LOGIN_RATE_LIMIT: "1000",
+    ALLOW_SIGNUP: "true",
   });
   const sql = createPool(config.databaseUrl, { max: 4 });
   const store = new MemoryObjectStore();

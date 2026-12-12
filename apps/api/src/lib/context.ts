@@ -62,6 +62,7 @@ export async function loadPrincipal(sql: Sql, session: SessionRow): Promise<Prin
     mfaVerified: session.mfa_verified_at !== null,
     mfaEnrolled: m.mfa_enrolled,
     stepUpAt: session.step_up_at,
+    stepUpMfaAt: session.step_up_mfa_at,
   };
 }
 

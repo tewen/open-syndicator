@@ -42,12 +42,8 @@ could continue; answer or override any of them and I'll adjust.
 
 ## NACHA / payments
 
-16. **Bank-specific NACHA options.** The generator follows the general NACHA layout. Banks vary
-    on: immediate origin format (leading blank + routing vs `1`+EIN), whether non-ASCII names
-    should be transliterated (we currently reject them, e.g. "José"), and per-batch vs file-wide
-    trace numbering (file-wide today). Do you have a target bank whose spec we should match?
-17. **Positive-pay layout.** Positive-pay CSV formats differ by bank; we emit a generic layout with
-    a Y/N void flag. Which bank formats matter first?
+16. ~~Bank-specific NACHA options~~ **Answered:** keep the generic NACHA layout for now.
+17. ~~Positive-pay layout~~ **Answered:** keep the generic CSV.
 
 ## Repo access (blocking push)
 
@@ -55,15 +51,14 @@ could continue; answer or override any of them and I'll adjust.
 
 ## Auth
 
-19. **Step-up factor.** Step-up re-authentication (payments, bank changes, exports) accepts either a
-    fresh TOTP code or the account password, and a passkey assertion also counts. Should password
-    alone be enough for money movement, or should we require a second factor?
-    _Default: either is accepted._
-20. **Self-serve signup.** `POST /auth/signup` lets anyone create a GP organization. Is that right
-    for self-hosted installs, or should the first admin be created by CLI and signup be disabled?
-    _Default: open signup; we can add an `ALLOW_SIGNUP` flag._
-21. **LP session idle timeout.** The spec gives 30 minutes for GP sessions. I used 60 minutes for
-    LP-only users (12-hour absolute limit for both). OK?
+19. ~~Step-up factor~~ **Answered:** money movement and bank changes (authorizing distributions,
+    payment exports, bank accounts, wire instructions, LP bank details) need a step-up with an
+    authenticator code or passkey (`step_up_mfa_required`). A password step-up still covers report
+    and audit exports. LPs without a second factor are sent to set one up first.
+20. ~~Self-serve signup~~ **Answered:** `ALLOW_SIGNUP` (default off). Self-hosted installs create
+    the first organization and admin with `pnpm create-admin`.
+21. ~~LP session idle timeout~~ **Answered:** keep 60 minutes for LPs, 30 for GPs, 12 hours
+    absolute.
 
 ## Capital and distributions
 

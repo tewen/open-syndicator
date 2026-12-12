@@ -176,6 +176,8 @@ export async function authRoutes(app: FastifyInstance) {
       },
     },
     async (req, reply) => {
+      if (!config.allowSignup)
+        throw new HttpError(403, "signup_disabled", "Signup is disabled on this server");
       const b = req.body;
       const passwordHash = await hashPassword(b.password);
       try {
@@ -481,6 +483,7 @@ export async function authRoutes(app: FastifyInstance) {
       const s = requireSession(req, "full");
       const [u] = await sql<UserRow[]>`SELECT * FROM users WHERE id = ${s.user_id}`;
       let ok = false;
+      const viaCode = Boolean(req.body.code && u!.totp_secret_enc);
       if (req.body.code && u!.totp_secret_enc) {
         const step = verifyTotp(await config.cipher.decrypt(u!.totp_secret_enc, USER_AAD), req.body.code);
         ok = step !== null && (u!.totp_last_step === null || step > u!.totp_last_step);
@@ -489,7 +492,7 @@ export async function authRoutes(app: FastifyInstance) {
         ok = await verifyPassword(u!.password_hash, req.body.password);
       }
       if (!ok) throw new HttpError(401, "invalid_credentials", "Re-authentication failed");
-      await markStepUp(sql, s.id);
+      await markStepUp(sql, s.id, { mfa: viaCode });
       return { ok: true };
     },
   );

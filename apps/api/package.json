@@ -12,7 +12,8 @@
     "start": "tsx src/server.ts",
     "seed:demo": "tsx --env-file-if-exists=../../.env scripts/seed-demo.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "create-admin": "tsx --env-file-if-exists=../../.env scripts/create-admin.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
