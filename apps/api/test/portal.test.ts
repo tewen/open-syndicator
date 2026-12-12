@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** PORT-01: the LP dashboard reflects ledger activity with §5.4 metrics; LPs only see their own data. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type TestEnv, buildTestApp, gpWithMfa, inviteLp, seedFund } from "./helpers";

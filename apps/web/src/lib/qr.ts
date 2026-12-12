@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Small QR code generator (byte mode, error correction level M) used to show the TOTP enrollment
  * URI. Written in-house to avoid a dependency; follows ISO/IEC 18004 (structure after Project

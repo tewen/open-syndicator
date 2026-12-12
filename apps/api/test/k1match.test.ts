@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { matchK1, nameSimilarity, type MatchEntity } from "../src/domain/k1match";

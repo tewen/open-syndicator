@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* global console, process */
 // Create a local .env from .env.example, filling blank secrets with fresh random values.
 // Never overwrites an existing .env. Development only; production secrets come from your platform.

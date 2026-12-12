@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** COMM-01: audience, send/schedule/cancel, CC/BCC once, tracking, marketing-only unsubscribe, LP view. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withTenant } from "@os/db";

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Plain-text email templates. Emails carry links into the portal and non-sensitive merge fields
  * only, never amounts, tax IDs or bank details (COMM-01 Sec). Wording is original to this project.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Parse only the header row of a CSV (RFC 4180 quoting), used to build the column mapping. */
 export function csvHeader(text: string): string[] {
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;

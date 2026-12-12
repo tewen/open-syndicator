@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** DOC-01 vault and DOC-02 K-1 bulk match, end to end: zip → extract → match → review → publish → LP tax center. */
 import { createHash } from "node:crypto";
 import { zipSync } from "fflate";

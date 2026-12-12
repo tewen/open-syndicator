@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Field-level helpers: ABA routing validation, amount normalization, and the
  * NACHA numeric / alphanumeric padding rules.

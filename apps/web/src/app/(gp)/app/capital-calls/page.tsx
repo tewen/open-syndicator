@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { Metadata } from "next";
 import { CapitalCallsPage } from "@/components/gp/CapitalCalls";
 import { PageHeader } from "@/components/shell/PageHeader";

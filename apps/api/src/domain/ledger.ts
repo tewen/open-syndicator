@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { Tx } from "@os/db";
 import type { LedgerEntry } from "@os/finance";
 import type { Principal } from "../policy/policy";

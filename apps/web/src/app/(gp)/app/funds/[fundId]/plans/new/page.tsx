@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { Metadata } from "next";
 import { WaterfallEditor } from "@/components/gp/WaterfallEditor";
 import { BackLink } from "@/components/shell/BackLink";

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * E1.3 + E1.4: deal room gating (506(b)/506(c)), soft commitments, subscription with e-sign,
  * countersign, funding and acceptance creating exactly one position.

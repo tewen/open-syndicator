@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { InputHTMLAttributes, ReactNode } from "react";
 import { cx } from "@/lib/cx";
 import { FieldError, FieldHint, useFieldIds } from "./Field";

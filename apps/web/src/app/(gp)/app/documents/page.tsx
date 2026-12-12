@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { Metadata } from "next";
 import { DocumentsPage } from "@/components/gp/Documents";
 import { PageHeader } from "@/components/shell/PageHeader";

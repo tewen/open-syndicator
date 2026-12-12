@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * @os/nacha — NACHA ACH file generation/validation, check positive-pay and
  * payment-register CSV exports for outbound distributions (spec DIST-03).

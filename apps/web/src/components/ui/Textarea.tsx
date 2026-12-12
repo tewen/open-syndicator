@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { TextareaHTMLAttributes } from "react";
 import { FieldError, FieldHint, FieldLabel, controlClasses, useFieldIds, type FieldBaseProps } from "./Field";
 

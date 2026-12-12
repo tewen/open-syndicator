@@ -9,6 +9,9 @@ request you must sign the [Contributor License Agreement](CLA.md). The CLA bot w
 the PR. The CLA lets the project steward also offer the code under commercial terms, which funds
 development of the open-source version.
 
+Every source file starts with `// SPDX-License-Identifier: AGPL-3.0-only`. `pnpm lint` checks this;
+`pnpm license:fix` adds the header to new files.
+
 ## Clean-room policy
 
 We build from public descriptions of functionality and from domain knowledge (operating agreements,

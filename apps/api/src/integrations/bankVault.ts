@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Bank account tokenization (spec §6.1 item 5): we store only a provider token and last4. The full
  * account number is fetched from the provider's vault at export time and never persisted

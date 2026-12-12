@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Dev disk store: signed upload/download URLs through the API, tamper and traversal rejected. */
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

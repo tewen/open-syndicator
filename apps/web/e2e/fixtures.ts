@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { Page, Route } from "@playwright/test";
 
 /** Fixture IDs (UUID-shaped like the API's). */

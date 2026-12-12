@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 /** RFC 6238 TOTP (SHA-1, 6 digits, 30 s step), the setting every authenticator app supports. */

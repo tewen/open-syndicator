@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { sessionApi, safeNextPath } from "./api";
 import { homePathFor } from "./session";
 

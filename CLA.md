@@ -1,12 +1,12 @@
 # open-syndicator Individual Contributor License Agreement
 
 > **DRAFT — not yet reviewed by counsel.** This agreement is modeled on the structure of the
-> Apache Software Foundation Individual CLA (v2.2). Have it reviewed before accepting outside
-> contributions. "[PROJECT STEWARD]" must be replaced with the legal entity that will hold the
-> commercial-licensing rights.
+> Apache Software Foundation Individual CLA (v2.2). It will be reviewed before the Project accepts
+> outside contributions (see `docs/FUTURE_TASKS.md`).
 
-Thank you for your interest in open-syndicator (the "Project"), stewarded by **[PROJECT STEWARD]**
-("Steward"). This Contributor License Agreement ("Agreement") documents the rights you grant to
+Thank you for your interest in open-syndicator (the "Project"), stewarded by **Trevor Ewen**
+("Steward"). "Steward" includes any successor or assignee to whom the Steward transfers the
+Project's copyrights and the rights granted under this Agreement. This Contributor License Agreement ("Agreement") documents the rights you grant to
 the Steward for your Contributions. It is for your protection as a Contributor as well as the
 protection of the Steward and the Project's users. It does not change your rights to use your own
 Contributions for any other purpose.

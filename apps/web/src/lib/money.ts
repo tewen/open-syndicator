@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Money helpers. Money is always integer cents carried as a decimal *string* (e.g. "1000000" for
  * $10,000.00). These helpers only do string math: no JS floats, no Number() on amounts.

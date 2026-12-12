@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * E0.2 DoD / PLT-01 AC: a user in org A gets zero rows from org B on every tenant table,
  * and the build fails if any table lacks an RLS policy.

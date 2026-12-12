@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { cx } from "@/lib/cx";
 
 export function Spinner({ className, label }: { className?: string; label?: string }) {

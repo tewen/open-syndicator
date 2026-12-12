@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { ReactNode } from "react";
 
 /** Page title block. Every routed page renders exactly one h1 through this. */

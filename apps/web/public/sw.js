@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* global self, caches, fetch, URL, Response */
 /*
  * Open Syndicator service worker.

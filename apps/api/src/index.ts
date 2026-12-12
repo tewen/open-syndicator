@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 export { buildApp } from "./app";
 export { loadConfig, type Config } from "./config";
 export { processK1Batch } from "./routes/documents";

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** PLT-03 AC: a matrix test of roles × actions, plus the step-up and MFA gates. */
 import { describe, expect, it } from "vitest";
 import {

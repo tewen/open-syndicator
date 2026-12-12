@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { D, type Dec, ONE, ZERO, decMax, decMin, sum } from "./decimal";
 import { proRataExact, roundLargestRemainder } from "./allocate";
 import { type DayCount, type IsoDate, compareDates, yearFraction } from "./dates";

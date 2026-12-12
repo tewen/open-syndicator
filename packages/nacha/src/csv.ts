@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Check positive-pay and payment-register CSV exports.
  *

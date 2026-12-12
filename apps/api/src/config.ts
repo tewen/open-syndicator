@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { FieldCipher, LocalKeyProvider } from "./crypto/fieldEncryption";
 
 export interface Config {

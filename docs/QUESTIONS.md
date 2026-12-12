@@ -5,20 +5,15 @@ could continue; answer or override any of them and I'll adjust.
 
 ## Licensing and legal
 
-1. **CLA steward entity.** `CLA.md` uses the placeholder `[PROJECT STEWARD]`. Which legal entity
-   (or individual) should hold contributor grants and offer commercial licenses?
-   _Default: placeholder left in place; CLA marked DRAFT._
-2. **CLA review.** The CLA is my draft, modeled on the Apache ICLA structure, with an explicit
-   grant to relicense under commercial terms. Do you want counsel to review it before the repo
-   goes public, and do you also want a Corporate CLA?
-   _Default: individual CLA only, marked DRAFT._
-3. **CLA bot.** I wired up `contributor-assistant/github-action` (signatures stored on a
-   `cla-signatures` branch). OK, or would you prefer the hosted cla-assistant.io app or a DCO?
-4. **PROJECT_PLAN.pdf.** I added it to `.gitignore` rather than committing it, because it names
-   competitors and quotes their reviews and pricing. Should it (or a scrubbed version) live in the
-   repo?
-5. **Copyright headers.** Do you want an SPDX header (`// SPDX-License-Identifier: AGPL-3.0-only`)
-   in every source file? _Default: no per-file headers yet; license is declared in package.json._
+1. ~~CLA steward~~ **Answered:** Trevor Ewen, personally. `CLA.md` names him and lets the
+   rights pass to a successor or assignee.
+2. ~~CLA review~~ **Answered:** not yet. Tracked in `docs/FUTURE_TASKS.md`, along with a
+   Corporate CLA.
+3. ~~CLA bot~~ **Answered:** keep the GitHub Action.
+4. ~~PROJECT_PLAN.pdf~~ **Answered:** the PDF stays out of the repo; a version without competitor
+   material is in `docs/ROADMAP.md`.
+5. ~~Copyright headers~~ **Answered:** every source file starts with an SPDX header, checked by
+   `pnpm lint` (`pnpm license:fix` adds it).
 
 ## Product and naming
 
@@ -66,10 +61,7 @@ could continue; answer or override any of them and I'll adjust.
 
 ## Repo access (blocking push)
 
-18. **GitHub `workflow` scope.** Pushing the branch failed: the GitHub token used here can't
-    create `.github/workflows/*` files without the `workflow` scope. To fix, run
-    `gh auth refresh -h github.com -s workflow`, and I'll push. Until then all work is committed
-    locally on `feat/poc-phase-0-1`.
+18. ~~GitHub `workflow` scope~~ **Resolved:** the branch is pushed.
 
 ## Auth
 

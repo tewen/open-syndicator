@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Generates the PWA PNG icons in public/icons with no dependencies (node:zlib only).
 // Run: node scripts/generate-icons.mjs
 /* global console */

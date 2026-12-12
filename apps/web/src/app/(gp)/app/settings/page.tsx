@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { Metadata } from "next";
 import { PlaceholderPage } from "@/components/shell/PlaceholderPage";
 

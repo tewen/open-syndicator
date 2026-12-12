@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { withTenant, type Sql, type Tx } from "@os/db";
 import type { SessionRow } from "../auth/sessions";

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Minimal WebAuthn client helpers. The API returns standard "options JSON" (binary fields as
  * base64url strings); we convert to ArrayBuffers, call navigator.credentials, and serialize the

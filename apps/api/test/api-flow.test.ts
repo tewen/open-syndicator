@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * End-to-end API flow against Postgres: signup → MFA enforcement → TOTP enrollment → CRM with
  * encrypted tax IDs → audit-per-mutation → step-up → audit export, plus cross-tenant checks over HTTP.

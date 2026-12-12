@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** base64url <-> bytes helpers for WebAuthn payloads (no dependency). */
 
 export function bytesToBase64url(input: ArrayBuffer | ArrayBufferView): string {

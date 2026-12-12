@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Central authorization policy (PLT-03). Deny by default; all checks run server-side.
  *

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
 import { randomBytes } from "node:crypto";
 import { base32Encode, hotp, totp, verifyTotp } from "../src/auth/totp";

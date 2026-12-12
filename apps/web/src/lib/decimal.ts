@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Exact formatting for decimal strings from the API (rates, multiples, IRR, ownership). String
  * math only: values are never converted to JS floats.

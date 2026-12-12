@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Seed a local demo organization through the real API (in-process, so every rule and audit entry
  * applies). Development only: refuses to run with NODE_ENV=production.

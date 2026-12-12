@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { D, type Dec } from "./decimal";
 
 /** Calendar dates are ISO strings "YYYY-MM-DD", interpreted in UTC. No time zones in money math. */

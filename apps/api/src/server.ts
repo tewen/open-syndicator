@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createPool } from "@os/db";
 import { buildApp } from "./app";
 import { loadConfig } from "./config";

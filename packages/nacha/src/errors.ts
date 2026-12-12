@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Typed errors thrown by the NACHA and CSV builders.
  *

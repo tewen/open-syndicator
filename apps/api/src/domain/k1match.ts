@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * K-1 auto-matching (DOC-02). Pure: callers pass extracted text and discard it afterwards.
  *

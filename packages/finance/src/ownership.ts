@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { D, type Dec, ZERO, sum } from "./decimal";
 
 export interface OwnershipPosition {

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** RFC 4180 CSV parsing: quoted fields, escaped quotes, embedded newlines, CRLF or LF, BOM. */
 export function parseCsv(input: string): string[][] {
   const text = input.charCodeAt(0) === 0xfeff ? input.slice(1) : input;

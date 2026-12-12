@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { withTenant, type Sql } from "@os/db";
 import type { Transporter } from "nodemailer";
 import { renderEmail } from "./templates";

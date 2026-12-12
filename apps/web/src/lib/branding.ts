@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tenant branding is limited to tokens: a primary color and a logo URL. Values are validated and
  * applied as CSS custom properties via an inline `style` object. Tenant CSS or JS is never

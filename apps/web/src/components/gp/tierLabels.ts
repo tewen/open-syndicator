@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { TierType } from "@/lib/api";
 
 export const TIER_LABEL: Record<TierType, string> = {

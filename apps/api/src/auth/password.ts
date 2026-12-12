@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { hash, verify } from "@node-rs/argon2";
 
 /** Argon2id with OWASP-recommended parameters (19 MiB, 2 iterations, 1 lane). */

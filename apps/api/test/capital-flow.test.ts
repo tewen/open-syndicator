@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * E1.5 capital calls + manual funding, E1.6/E1.7 waterfall plans and distribution runs with dual
  * control and NACHA export, end to end through the API and Postgres.

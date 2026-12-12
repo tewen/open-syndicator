@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { StatusPill, type Tone } from "@/components/ui/Badge";
 import { humanize } from "@/lib/format";
 

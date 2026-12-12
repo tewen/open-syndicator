@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Subscription state machine (SUB-01) and accreditation gate (SUB-02). Pure: no I/O.
  *

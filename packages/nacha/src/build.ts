@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * NACHA ACH file builder for outbound distribution payments (spec DIST-03).
  *

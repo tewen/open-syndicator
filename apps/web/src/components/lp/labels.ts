@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { DocumentCategory } from "@/lib/api";
 
 export const CATEGORY_LABEL: Record<DocumentCategory, string> = {

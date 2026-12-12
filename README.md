@@ -49,9 +49,9 @@ pnpm test        # all packages
 pnpm lint && pnpm typecheck
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and the open questions in [docs/QUESTIONS.md](docs/QUESTIONS.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md), the [roadmap](docs/ROADMAP.md), the open questions in [docs/QUESTIONS.md](docs/QUESTIONS.md) and deferred work in [docs/FUTURE_TASKS.md](docs/FUTURE_TASKS.md).
 
 ## License
 
 [GNU AGPL-3.0](LICENSE). Contributions require signing the [CLA](CLA.md). Commercial licenses
-are available from the project steward.
+are available from the project steward, Trevor Ewen.

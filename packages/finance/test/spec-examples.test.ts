@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The worked examples from the project spec §5, as executable tests (DIST-01 AC, epics E1.2/E1.5/E1.6).
  */

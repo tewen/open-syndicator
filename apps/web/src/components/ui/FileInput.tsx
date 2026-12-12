@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { InputHTMLAttributes, Ref } from "react";
 import { FieldError, FieldHint, FieldLabel, useFieldIds, type FieldBaseProps } from "./Field";
 

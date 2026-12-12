@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { migrate } from "./migrate";
 
 const url = process.env.DATABASE_OWNER_URL;

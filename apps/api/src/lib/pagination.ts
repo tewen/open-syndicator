@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Keyset pagination on (created_at, id) (spec §6.2: no OFFSET beyond page 1).
  * The cursor is an opaque base64url of the last row's sort key.

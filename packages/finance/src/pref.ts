@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { D, type Dec, ZERO, decMin } from "./decimal";
 import { type DayCount, type IsoDate, addMonths, compareDates, yearFraction } from "./dates";
 

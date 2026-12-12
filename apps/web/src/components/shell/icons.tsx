@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { cx } from "@/lib/cx";
 
 /** Simple 24px outline icons drawn for Open Syndicator. Decorative: always aria-hidden. */

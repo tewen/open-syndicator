@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import nodemailer from "nodemailer";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPool, migrate, withTenant } from "@os/db";

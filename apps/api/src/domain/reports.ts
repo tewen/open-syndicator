@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { strToU8, zipSync } from "fflate";
 import type { Tx } from "@os/db";
 import { computeOwnership } from "@os/finance";

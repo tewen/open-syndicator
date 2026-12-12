@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** DATA-01: CSV import dry run, all-or-nothing commit, idempotency, and batch rollback. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseCsv, toRecords } from "../src/lib/csv";

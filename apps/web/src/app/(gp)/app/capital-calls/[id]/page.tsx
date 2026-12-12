@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { Metadata } from "next";
 import { BackLink } from "@/components/shell/BackLink";
 import { CapitalCallDetail } from "@/components/gp/CapitalCallDetail";

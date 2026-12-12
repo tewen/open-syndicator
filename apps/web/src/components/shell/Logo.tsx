@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { Branding } from "@/lib/branding";
 import { cx } from "@/lib/cx";
 
