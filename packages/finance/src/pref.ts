@@ -3,6 +3,11 @@ import { D, type Dec, ZERO, decMin } from "./decimal";
 import { type DayCount, type IsoDate, addMonths, compareDates, yearFraction } from "./dates";
 
 export type Compounding = "none" | "monthly" | "quarterly" | "annual";
+/**
+ * When pref compounds. "anniversary" (default): every 1/3/12 months from the accrual start.
+ * "calendar": at calendar month, quarter or year ends, i.e. on the 1st of Jan/Apr/Jul/Oct for quarterly.
+ */
+export type CompoundingAnchor = "anniversary" | "calendar";
 
 /** A dated event on one position that changes its pref base. Amounts are cents. */
 export type PrefEvent =
@@ -14,6 +19,8 @@ export interface PrefTerms {
   /** Annual rate, e.g. "0.08". */
   rate: Dec | string;
   compounding: Compounding;
+  /** Default "anniversary". */
+  compoundingAnchor?: CompoundingAnchor;
   dayCount: DayCount;
   /** Optional start-date override (DIST-01): ignore accrual before this date. */
   startDate?: IsoDate;
@@ -28,14 +35,21 @@ export interface PrefState {
   accruedToDate: Dec;
 }
 
+/** First day of the calendar period (of `months` length, aligned to January) containing `date`. */
+function calendarPeriodStart(date: IsoDate, months: number): IsoDate {
+  const [y, m] = date.split("-").map(Number) as [number, number];
+  const startMonth = Math.floor((m - 1) / months) * months + 1;
+  return `${String(y).padStart(4, "0")}-${String(startMonth).padStart(2, "0")}-01`;
+}
+
 const STEP_MONTHS: Record<Exclude<Compounding, "none">, number> = { monthly: 1, quarterly: 3, annual: 12 };
 
 /**
  * Accrue preferred return on a position up to `asOf` (spec §5.1).
  *
  * Simple: Σ over each capital-balance period of balance × rate × yearFraction.
- * Compounding: at each compounding date (anniversaries of the accrual start in 1/3/12-month steps),
- * unpaid accrued pref is added to the base that earns pref.
+ * Compounding: at each compounding date (anniversaries of the accrual start in 1/3/12-month steps, or
+ * calendar period ends), unpaid accrued pref is added to the base that earns pref.
  * Pref payments reduce unpaid pref; return of capital reduces the capital base.
  * Events dated on `asOf` are applied (a distribution on the as-of date is accounted for).
  */
@@ -61,8 +75,12 @@ export function accruePref(events: readonly PrefEvent[], terms: PrefTerms, asOf:
   const compoundDates: IsoDate[] = [];
   if (terms.compounding !== "none") {
     const step = STEP_MONTHS[terms.compounding];
+    // Calendar periods end at the start of the next month, quarter or year (Act day counts then
+    // cover the whole period, e.g. 2025-01-01 → 2025-04-01 is Q1).
+    const anchor =
+      terms.compoundingAnchor === "calendar" ? calendarPeriodStart(accrualStart, step) : accrualStart;
     for (let k = 1; ; k++) {
-      const d = addMonths(accrualStart, step * k);
+      const d = addMonths(anchor, step * k);
       if (compareDates(d, asOf) > 0) break;
       compoundDates.push(d);
     }

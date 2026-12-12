@@ -29,23 +29,16 @@ could continue; answer or override any of them and I'll adjust.
 
 ## Finance engine
 
-11. **IRR hurdle solving.** The spec says to solve tier boundaries by bisection with a $0.01
-    tolerance. At a fixed hurdle rate, NPV is linear in the final cash flow, so I solve it exactly
-    in closed form (`X = −Σ CF_k·(1+r)^t_k`). That's at least as accurate. OK?
-12. **Pro-rata ROC.** In `pro_rata` mode, return of capital is split by contributed capital, so
-    an investor who already had capital returned can receive more than their remaining capital.
-    `individual` mode caps each investor at their own need. Which default do you want for new
-    plans? _Default: `pro_rata` (matches spec W5); the UI will recommend `individual` for ROC and
-    pref._
-13. **Catch-up base.** The catch-up computes the GP's target share over cumulative LP profit
-    (pref + profit tiers, this run plus history) and GP promote (history passed in). Management
-    fees are excluded. Correct for your deals?
-14. **Compounding anchor.** Compounding dates are anniversaries of the accrual start (the first
-    contribution or the tier's start-date override), not calendar quarter or year ends. Should
-    calendar-period compounding be an option?
-15. **Rounding tie-break across tiers.** Every line item (position × tier) is rounded together with
-    the largest remainder method, so line items sum to the total exactly. A position's total can
-    therefore differ by a cent from rounding its own exact total. Acceptable?
+11. ~~IRR hurdle solving~~ **Answered:** keep the exact closed-form solution.
+12. ~~Pro-rata ROC~~ **Answered:** new plans default to `individual` for return of capital and
+    preferred return, and `pro_rata` for every other tier. The API fills this in when a tier is
+    saved without a mode, and the plan editor shows it. Plans saved earlier keep pro rata.
+13. ~~Catch-up base~~ **Answered:** correct as built (cumulative LP profit plus prior GP promote;
+    management fees excluded).
+14. ~~Compounding anchor~~ **Answered:** anniversaries stay the default. Preferred return tiers
+    can now compound at calendar month, quarter or year ends (`compoundingAnchor: "calendar"`),
+    selectable in the plan editor.
+15. ~~Rounding tie-break~~ **Answered:** acceptable.
 
 ## NACHA / payments
 

@@ -2,7 +2,7 @@
 import { D, type Dec, ONE, ZERO, decMax, decMin, sum } from "./decimal";
 import { proRataExact, roundLargestRemainder } from "./allocate";
 import { type DayCount, type IsoDate, compareDates, yearFraction } from "./dates";
-import { type Compounding, type PrefEvent, accruePref } from "./pref";
+import { type Compounding, type CompoundingAnchor, type PrefEvent, accruePref } from "./pref";
 
 /**
  * Configurable distribution waterfall engine (spec DIST-01, §5.1).
@@ -37,6 +37,8 @@ export interface WaterfallTier {
    */
   rate?: string;
   compounding?: Compounding;
+  /** preferred_return: compound on anniversaries of the accrual start (default) or calendar period ends. */
+  compoundingAnchor?: CompoundingAnchor;
   dayCount?: DayCount;
   /** Optional accrual start-date override. */
   startDate?: IsoDate;
@@ -148,6 +150,7 @@ function unpaidPref(p: WaterfallPosition, tier: WaterfallTier, state: RunState, 
     {
       rate: tier.rate,
       compounding: tier.compounding ?? "none",
+      ...(tier.compoundingAnchor ? { compoundingAnchor: tier.compoundingAnchor } : {}),
       dayCount: tier.dayCount ?? "act365",
       ...(tier.startDate ? { startDate: tier.startDate } : {}),
     },

@@ -428,6 +428,7 @@ export interface WaterfallTier {
   gpShare?: DecimalString;
   rate?: DecimalString;
   compounding?: "none" | "monthly" | "quarterly" | "annual";
+  compoundingAnchor?: "anniversary" | "calendar";
   dayCount?: "act365" | "act360" | "30_360" | "actact";
   startDate?: IsoDate;
   allocationMode?: "individual" | "pro_rata";

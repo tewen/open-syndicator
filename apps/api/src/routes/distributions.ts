@@ -38,6 +38,7 @@ export const tierSchema = z.object({
   gpShare: rate.optional(),
   rate: rate.optional(),
   compounding: z.enum(["none", "monthly", "quarterly", "annual"]).optional(),
+  compoundingAnchor: z.enum(["anniversary", "calendar"]).optional(),
   dayCount: z.enum(["act365", "act360", "30_360", "actact"]).optional(),
   startDate: z.iso.date().optional(),
   allocationMode: z.enum(["individual", "pro_rata"]).optional(),
@@ -49,6 +50,17 @@ export const tierSchema = z.object({
   classSplit: z.record(z.uuid(), rate).optional(),
 });
 type TierJson = z.infer<typeof tierSchema>;
+
+/**
+ * Allocation mode for new plans when a tier leaves it out: return of capital and preferred return go
+ * to each investor up to their own need ("individual"); every other tier splits pro rata. The mode is
+ * stored on the tier, so plans saved before this default keep the engine's pro-rata behavior.
+ */
+export function withDefaultAllocation(t: TierJson): TierJson {
+  if (t.allocationMode) return t;
+  const individual = t.type === "return_of_capital" || t.type === "preferred_return";
+  return { ...t, allocationMode: individual ? "individual" : "pro_rata" };
+}
 
 function toEngineTier(t: TierJson): WaterfallTier {
   return {
@@ -184,19 +196,20 @@ export async function distributionRoutes(app: FastifyInstance, opts: { vault: Ba
           for (const c of [...t.classes, ...Object.keys(t.classSplit ?? {})])
             if (!classIds.has(c)) throw badRequest(`Unknown class ${c} in tier ${t.id}`);
         }
+        const tiers = req.body.tiers.map(withDefaultAllocation);
         const { next } = one(
           await tx<{ next: number }[]>`
           SELECT coalesce(max(version), 0) + 1 AS next FROM waterfall_plans WHERE fund_id = ${req.params.fundId}`,
         );
         const [plan] = await tx<{ id: string; version: number }[]>`
           INSERT INTO waterfall_plans (organization_id, fund_id, version, name, tiers_json, created_by)
-          VALUES (${p.organizationId}, ${req.params.fundId}, ${next}, ${req.body.name}, ${tx.json(req.body.tiers as never)}, ${p.userId})
+          VALUES (${p.organizationId}, ${req.params.fundId}, ${next}, ${req.body.name}, ${tx.json(tiers as never)}, ${p.userId})
           RETURNING id, version`;
         await audit({
           action: "create",
           objectType: "waterfall_plan",
           objectId: plan!.id,
-          diffs: { version: next, tiers: req.body.tiers },
+          diffs: { version: next, tiers },
         });
         return plan;
       });

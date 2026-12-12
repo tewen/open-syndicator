@@ -144,6 +144,16 @@ describe("distribution run (DIST-02/03, test W3 through the API)", () => {
     );
     expect(v2.plan.version).toBe(2);
 
+    // Tiers saved without an allocation mode get the default: individual for ROC and pref, else pro rata.
+    const plans = await gp.c.ok("GET", `/v1/funds/${fund.id}/waterfall-plans`);
+    const saved = plans.items.find((pl: { id: string }) => pl.id === v2.plan.id);
+    expect(saved.tiers.map((t: { id: string; allocationMode: string }) => [t.id, t.allocationMode])).toEqual([
+      ["roc", "individual"],
+      ["pref", "individual"],
+      ["catchup", "pro_rata"],
+      ["split", "pro_rata"],
+    ]);
+
     // Dual control: the confirming admin can't authorize.
     const self = await gp.c.call("POST", `/v1/distributions/${distribution.id}/authorize`, {});
     expect(self.json().error.code).toBe("dual_control_required");

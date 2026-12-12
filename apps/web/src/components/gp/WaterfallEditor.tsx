@@ -47,6 +47,8 @@ interface TierDraft {
   gpShare: string; // percent
   targetGpShare: string; // percent
   compounding: "" | "none" | "monthly" | "quarterly" | "annual";
+  compoundingAnchor: "anniversary" | "calendar";
+  allocationMode: "" | "individual" | "pro_rata";
   dayCount: "" | "act365" | "act360" | "30_360" | "actact";
   startDate: string;
   weightBy: "" | "contributed" | "units";
@@ -59,6 +61,16 @@ interface TierDraft {
 
 let nextKey = 1;
 
+/** Tiers whose cash can go to each investor up to their own need, or pro rata. */
+const hasAllocationMode = (t: TierType) =>
+  t === "return_of_capital" || t === "preferred_return" || t === "irr_hurdle" || t === "multiple_hurdle";
+
+/** Default for new tiers: individual for return of capital and pref, pro rata for profit hurdles. */
+function defaultAllocation(t: TierType): TierDraft["allocationMode"] {
+  if (!hasAllocationMode(t)) return "";
+  return t === "return_of_capital" || t === "preferred_return" ? "individual" : "pro_rata";
+}
+
 function newTier(type: TierType, classIds: string[]): TierDraft {
   return {
     key: nextKey++,
@@ -69,6 +81,8 @@ function newTier(type: TierType, classIds: string[]): TierDraft {
     gpShare: "",
     targetGpShare: "",
     compounding: "",
+    compoundingAnchor: "anniversary",
+    allocationMode: defaultAllocation(type),
     dayCount: "",
     startDate: "",
     weightBy: "",
@@ -88,6 +102,8 @@ function fromTier(t: WaterfallTier): TierDraft {
     gpShare,
     targetGpShare,
     compounding,
+    compoundingAnchor,
+    allocationMode,
     dayCount,
     startDate,
     weightBy,
@@ -105,6 +121,9 @@ function fromTier(t: WaterfallTier): TierDraft {
     gpShare: fractionToPercentInput(gpShare),
     targetGpShare: fractionToPercentInput(targetGpShare),
     compounding: compounding ?? "",
+    compoundingAnchor: compoundingAnchor ?? "anniversary",
+    // A saved tier without a mode runs pro rata in the engine; show (and re-save) that explicitly.
+    allocationMode: hasAllocationMode(type) ? (allocationMode ?? "pro_rata") : "",
     dayCount: dayCount ?? "",
     startDate: startDate ?? "",
     weightBy: weightBy ?? "",
@@ -167,10 +186,13 @@ function buildTiers(drafts: TierDraft[]): {
     if (needs.targetGpShare(d.type)) pct("targetGpShare", "target GP share", true);
     if (needs.prefOptions(d.type)) {
       if (d.compounding) tier.compounding = d.compounding;
+      if (d.compounding && d.compounding !== "none" && d.compoundingAnchor === "calendar")
+        tier.compoundingAnchor = "calendar";
       if (d.dayCount) tier.dayCount = d.dayCount;
       if (d.startDate) tier.startDate = d.startDate;
     }
-    if (needs.weightBy(d.type) && d.weightBy) tier.weightBy = d.weightBy;
+    if (hasAllocationMode(d.type) && d.allocationMode) tier.allocationMode = d.allocationMode;
+    if (needs.weightBy(d.type) && d.allocationMode !== "individual" && d.weightBy) tier.weightBy = d.weightBy;
     if (needs.fee(d.type)) {
       if (!d.feeCents) e.feeCents = "Enter the fee amount.";
       else tier.feeCents = d.feeCents;
@@ -252,7 +274,10 @@ function TierEditor({
           <Select
             label="Tier type"
             value={tier.type}
-            onChange={(e) => set("type", e.target.value as TierType)}
+            onChange={(e) => {
+              const type = e.target.value as TierType;
+              onChange({ ...tier, type, allocationMode: defaultAllocation(type) });
+            }}
             options={EDITABLE_TYPES.map((t) => ({ value: t, label: TIER_LABEL[t] }))}
           />
           <Input
@@ -344,6 +369,17 @@ function TierEditor({
                   { value: "annual", label: "Annual" },
                 ]}
               />
+              {tier.compounding && tier.compounding !== "none" ? (
+                <Select
+                  label="Compounding dates"
+                  value={tier.compoundingAnchor}
+                  onChange={(e) => set("compoundingAnchor", e.target.value as TierDraft["compoundingAnchor"])}
+                  options={[
+                    { value: "anniversary", label: "Anniversaries of the first contribution" },
+                    { value: "calendar", label: "Calendar month, quarter or year ends" },
+                  ]}
+                />
+              ) : null}
               <Select
                 label="Day count"
                 value={tier.dayCount}
@@ -365,7 +401,23 @@ function TierEditor({
               />
             </>
           ) : null}
-          {needs.weightBy(tier.type) ? (
+          {hasAllocationMode(tier.type) ? (
+            <Select
+              label="Allocation"
+              value={tier.allocationMode}
+              onChange={(e) => set("allocationMode", e.target.value as TierDraft["allocationMode"])}
+              hint={
+                tier.allocationMode === "individual"
+                  ? "Each investor is paid up to their own amount owed."
+                  : "Split across investors by capital or units, even if their amounts owed differ."
+              }
+              options={[
+                { value: "individual", label: "Each investor individually" },
+                { value: "pro_rata", label: "Pro rata" },
+              ]}
+            />
+          ) : null}
+          {needs.weightBy(tier.type) && tier.allocationMode !== "individual" ? (
             <Select
               label="Weight by"
               value={tier.weightBy}
