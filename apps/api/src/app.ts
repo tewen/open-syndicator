@@ -39,6 +39,7 @@ import { devStorageRoutes } from "./routes/devStorage";
 import { type BankVault, DevBankVault } from "./integrations/bankVault";
 import { settingsRoutes } from "./routes/settings";
 import { createScanner } from "./integrations/scanner";
+import { dashboardRoutes } from "./routes/dashboard";
 
 export interface AppDeps {
   sql: Sql;
@@ -138,6 +139,7 @@ export async function buildApp({
   await app.register(importRoutes, { prefix: "/v1" });
   await app.register(communicationRoutes, { prefix: "/v1" });
   await app.register(settingsRoutes, { prefix: "/v1" });
+  await app.register(dashboardRoutes, { prefix: "/v1" });
   await app.register(trackingRoutes);
   const objectStore = store ?? createObjectStore(config);
   if (objectStore instanceof DiskObjectStore) await app.register(devStorageRoutes, { store: objectStore });

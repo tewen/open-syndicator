@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test } from "@playwright/test";
-import { ID, mockApi, mockLpSession } from "./fixtures";
+import { ID, dashboard, mockApi, mockLpSession } from "./fixtures";
 import {
   expectNoHorizontalScroll,
   expectNoSeriousA11yViolations,
@@ -10,6 +10,7 @@ import {
 
 /** Each page with a piece of text that proves its fixture data rendered. */
 const GP_PAGES: Array<[string, string]> = [
+  ["/app", "Capital call overdue since Nov 30, 2026"],
   ["/app/capital-calls", "Dec 31, 2026"],
   [`/app/capital-calls/${ID.call}`, "Priya Raman IRA"],
   ["/app/distributions", "Standard 8% pref, 70/30"],
@@ -143,4 +144,57 @@ test("update composer previews markdown and the audience", async ({ page }) => {
   await expect(panel.locator("b")).toHaveCount(0);
   await page.getByRole("button", { name: "Preview recipients" }).click();
   await expect(page.getByRole("status").filter({ hasText: "42" })).toContainText("42 recipients");
+});
+
+test("dashboard links each attention item to the page that resolves it", async ({ page }) => {
+  await mockGpSession(page);
+  await mockApi(page);
+  await page.goto("/app");
+  const attention = page.getByRole("region", { name: "Needs attention" });
+  await expect(
+    attention.getByRole("link", { name: /Distribution waiting for authorization/ }),
+  ).toHaveAttribute("href", `/app/distributions/${ID.dist}`);
+  await expect(
+    attention.getByText("Another admin must authorize this: you created or confirmed it."),
+  ).toBeVisible();
+  await expect(attention.getByRole("link", { name: /3 subscriptions to countersign/ })).toHaveAttribute(
+    "href",
+    `/app/offerings/${ID.offering}`,
+  );
+  await expect(page.getByText("$12,500,000").first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Confirmed a distribution" })).toBeVisible();
+});
+
+test("dashboard shows getting started for an empty organization", async ({ page }) => {
+  await mockGpSession(page);
+  await mockApi(page);
+  await page.route("**/api/v1/dashboard", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        totals: {
+          ...dashboard.totals,
+          funds: 0,
+          investors: 0,
+          commitmentCents: "0",
+          contributedCents: "0",
+          unfundedCents: "0",
+          distributedCents: "0",
+        },
+        funds: [],
+        attention: { checked: dashboard.attention.checked, items: [] },
+        activity: [],
+      }),
+    }),
+  );
+  await page.goto("/app");
+  await expect(page.getByRole("heading", { name: "Get started" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Import from CSV" })).toHaveAttribute(
+    "href",
+    "/app/investors/import",
+  );
+  await expect(page.getByRole("link", { name: "Go to Funds" })).toHaveAttribute("href", "/app/funds");
+  await expectNoHorizontalScroll(page);
+  await expectNoSeriousA11yViolations(page);
 });
