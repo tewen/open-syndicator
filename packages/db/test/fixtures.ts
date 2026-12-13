@@ -82,6 +82,8 @@ export async function seedOrg(owner: Sql, slug: string): Promise<{ orgId: string
              VALUES (${o}, ${k1b!.id}, 'a.pdf', 'k', '\\x00', 1, 'unmatched')`;
     await tx`INSERT INTO gp_promote_history (organization_id, fund_id, effective_date, amount_cents) VALUES (${o}, ${fund!.id}, '2025-12-31', 100)`;
     await tx`INSERT INTO report_jobs (organization_id, kind, format, params_json, requested_by) VALUES (${o}, 'cap_table', 'csv', '{}', ${u})`;
+    await tx`INSERT INTO subscription_pdfs (organization_id, subscription_id, stage, content, content_sha256)
+             VALUES (${o}, ${sub!.id}, 'signed', '{}', '\\x00')`;
     await tx`SELECT set_config('app.org_id', ${o}, true)`;
     await tx`INSERT INTO audit_log (organization_id, action, object_type) VALUES (${o}, 'create', 'organization')`;
     return { orgId: o, userId: u };

@@ -16,12 +16,13 @@ import {
 } from "../domain/subscription";
 import type { Principal } from "../policy/policy";
 import { lpEntityIds, lpCanViewOffering, type OfferingRow } from "./raise";
+import { queueSubscriptionPdf, voidSubscriptionPdfs } from "../domain/subscriptionPdfQueue";
 
 /** SUB-01 digital subscription with in-house e-sign; SUB-02 accreditation. */
 
-const SUB_DOC_TEMPLATE_VERSION = "sub-doc-v0-draft";
+export const SUB_DOC_TEMPLATE_VERSION = "sub-doc-v0-draft";
 // Placeholder text: original subscription templates must be written with securities counsel (spec §11).
-const ESIGN_CONSENT =
+export const ESIGN_CONSENT =
   "I agree to use electronic records and signatures for this subscription, and I intend my typed name below to be my signature.";
 
 interface SubRow {
@@ -41,7 +42,7 @@ interface SubRow {
   created_at: Date;
 }
 
-interface SubContext extends SubRow {
+export interface SubContext extends SubRow {
   offering_id: string;
   offering_name: string;
   exemption: "506b" | "506c";
@@ -56,7 +57,7 @@ interface SubContext extends SubRow {
   unit_price_cents: bigint | null;
 }
 
-async function loadSub(tx: Tx, id: string, lock = false): Promise<SubContext | null> {
+export async function loadSub(tx: Tx, id: string, lock = false): Promise<SubContext | null> {
   const [s] = await tx<SubContext[]>`
     SELECT s.*, k.offering_id, o.name AS offering_name, o.exemption, o.fund_id, k.contact_id, k.entity_id, k.class_id, k.amount_cents,
            e.type AS entity_type, e.legal_name AS entity_legal_name, e.accreditation_status, c.unit_price_cents
@@ -94,8 +95,8 @@ const subOut = (s: SubContext) => ({
 
 /**
  * The canonical document the investor signs: terms + answers, serialized deterministically and hashed.
- * PDF rendering from the same content is a background job (see docs/QUESTIONS.md); the hash binds
- * the signature to exactly this content, so any later edit voids it (SUB-01 Sec).
+ * The PDF is rendered from this same content (`subscriptionPdfs.ts`); the hash binds the signature
+ * to exactly this content, so any later edit voids it (SUB-01 Sec).
  */
 export function subscriptionDocument(s: SubContext): { content: string; sha256: Buffer } {
   const doc = {
@@ -146,7 +147,7 @@ function transitionOrThrow(from: SubscriptionState, to: SubscriptionState, by: A
   }
 }
 
-async function lpOwnsSub(tx: Tx, p: Principal, s: SubContext): Promise<boolean> {
+export async function lpOwnsSub(tx: Tx, p: Principal, s: SubContext): Promise<boolean> {
   if (s.contact_id === p.contactId) return true;
   const ids = await lpEntityIds(tx, p);
   return s.entity_id !== null && ids.includes(s.entity_id);
@@ -291,6 +292,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
           await tx`UPDATE signatures SET voided_at = now(), void_reason = ${req.body.reason ?? "reopened by GP"}
                    WHERE subscription_id = ${s.id} AND voided_at IS NULL`;
           await tx`UPDATE subscriptions SET status = 'started', signed_at = NULL, document_sha256 = NULL WHERE id = ${s.id}`;
+          await voidSubscriptionPdfs(tx, s.id);
         } else if (to === "countersigned") {
           const [u] = await tx<
             { display_name: string | null; email: string }[]
@@ -300,6 +302,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
                    VALUES (${p.organizationId}, ${s.id}, ${p.userId}, 'gp', ${u!.display_name ?? u!.email}, ${ESIGN_CONSENT}, now(),
                            ${s.document_sha256!}, ${sigMeta(req).ip}, ${sigMeta(req).ua})`;
           await tx`UPDATE subscriptions SET status = 'countersigned', countersigned_at = now() WHERE id = ${s.id}`;
+          await queueSubscriptionPdf(tx, p.organizationId, s.id, "countersigned", s.document_sha256!, null);
         } else if (to === "funded") {
           const funded = req.body.fundedCents ?? s.amount_cents.toString();
           if (BigInt(funded) > s.amount_cents) throw badRequest("Funded amount exceeds the commitment");
@@ -359,6 +362,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
                    VALUES (${p.organizationId}, ${s.id}, ${p.userId}, 'gp', ${u!.display_name ?? u!.email}, ${ESIGN_CONSENT}, now(),
                            ${s.document_sha256!}, ${sigMeta(req).ip}, ${sigMeta(req).ua})`;
           await tx`UPDATE subscriptions SET status = 'countersigned', countersigned_at = now() WHERE id = ${s.id}`;
+          await queueSubscriptionPdf(tx, p.organizationId, s.id, "countersigned", s.document_sha256!, null);
         }
         await audit({
           action: "state_change",
@@ -554,6 +558,14 @@ export async function subscriptionRoutes(app: FastifyInstance) {
                  VALUES (${p.organizationId}, ${s.id}, ${p.userId}, 'lp', ${req.body.signerName}, ${ESIGN_CONSENT}, now(),
                          ${current}, ${sigMeta(req).ip}, ${sigMeta(req).ua})`;
         await tx`UPDATE subscriptions SET status = 'signed', signed_at = now() WHERE id = ${s.id}`;
+        await queueSubscriptionPdf(
+          tx,
+          p.organizationId,
+          s.id,
+          "signed",
+          current,
+          subscriptionDocument(s).content,
+        );
         await audit({
           action: "state_change",
           objectType: "subscription",

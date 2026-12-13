@@ -1107,3 +1107,71 @@ export function safeNextPath(next: string | null | undefined, fallback: string):
   if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return fallback;
   return next;
 }
+
+// ---------------------------------------------------------------------------
+// Subscriptions and subscription agreement PDFs (SUB-01)
+// ---------------------------------------------------------------------------
+
+export type SubscriptionStatus =
+  | "invited"
+  | "started"
+  | "submitted"
+  | "signed"
+  | "countersigned"
+  | "funding_pending"
+  | "funded"
+  | "accepted"
+  | "declined"
+  | "withdrawn"
+  | "expired";
+
+export interface Subscription {
+  id: string;
+  status: SubscriptionStatus;
+  offeringId: string;
+  offeringName: string;
+  exemption: "506b" | "506c";
+  contactId: string;
+  entityId: string | null;
+  entityLegalName: string | null;
+  classId: string | null;
+  amountCents: Cents;
+  accreditationMethod: string | null;
+  /** SHA-256 of the canonical content the investor signs (set on submit). */
+  documentSha256: string | null;
+  positionId: string | null;
+  signedAt: IsoDateTime | null;
+  countersignedAt: IsoDateTime | null;
+  fundedAt: IsoDateTime | null;
+  acceptedAt: IsoDateTime | null;
+  createdAt: IsoDateTime;
+  /** GP list only. */
+  countersignBlockers?: string[];
+}
+
+export type SubscriptionPdfUrl = SignedUrl & { documentId: string };
+
+/** A signed PDF exists (or is rendered on first download) once the investor has signed. */
+export function hasSubscriptionPdf(s: Subscription): boolean {
+  return s.signedAt !== null;
+}
+
+/** Before signing, the investor can download an unsigned preview. */
+export function canPreviewSubscription(s: Subscription): boolean {
+  return s.status === "invited" || s.status === "started" || s.status === "submitted";
+}
+
+export const subscriptionsApi = {
+  list: (q: { offeringId?: string; status?: SubscriptionStatus } = {}, signal?: AbortSignal) =>
+    apiRequest<{ items: Subscription[] }>("/v1/subscriptions", { query: q, ...sig(signal) }),
+  downloadPdf: (id: string) =>
+    apiRequest<SubscriptionPdfUrl>(`/v1/subscriptions/${enc(id)}/pdf/download`, { method: "POST" }),
+};
+
+export const lpSubscriptionsApi = {
+  list: (signal?: AbortSignal) => apiRequest<{ items: Subscription[] }>("/v1/lp/subscriptions", sig(signal)),
+  downloadPdf: (id: string) =>
+    apiRequest<SubscriptionPdfUrl>(`/v1/lp/subscriptions/${enc(id)}/pdf/download`, { method: "POST" }),
+  previewPdf: (id: string) =>
+    apiFile(`/v1/lp/subscriptions/${enc(id)}/preview.pdf`, {}, "subscription-preview.pdf"),
+};
