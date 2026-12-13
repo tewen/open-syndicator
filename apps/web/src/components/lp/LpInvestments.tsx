@@ -13,6 +13,7 @@ import { formatDate, humanize } from "@/lib/format";
 import { formatCents } from "@/lib/money";
 import { useQuery } from "@/lib/use-query";
 import { TRANSACTION_LABEL } from "./labels";
+import { LpSubscriptions } from "./LpSubscriptions";
 
 const holdingColumns: Column<LpHolding>[] = [
   { id: "fund", header: "Investment", primary: true, cell: (h) => h.fundName },
@@ -70,6 +71,8 @@ export function LpInvestments() {
           )}
         </QueryView>
       </section>
+
+      <LpSubscriptions />
 
       <section aria-labelledby="tx-h" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">

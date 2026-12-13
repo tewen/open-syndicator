@@ -152,5 +152,9 @@ export async function buildApp({
     scanner: scanner ?? createScanner(config),
   });
   await app.register(publicRoutes);
+
+  // Subscription agreement PDFs (SUB-01).
+  const { subscriptionPdfRoutes } = await import("./routes/subscriptionPdfs");
+  await app.register(subscriptionPdfRoutes, { prefix: "/v1", store: objectStore });
   return app;
 }

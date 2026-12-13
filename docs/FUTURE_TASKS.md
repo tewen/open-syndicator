@@ -22,7 +22,7 @@ decision is "not yet", and note what should trigger it.
 ## Product
 
 - [ ] **Integrate an external e-signature service.** Subscriptions are signed in-house today (a
-      hash-bound record of the signed data, with PDF generation planned). Put an open-source or
+      hash-bound record of the signed data, with a generated PDF of the signed agreement). Put an open-source or
       commercial signing service behind the same signing interface as an option.
       _Trigger:_ a customer or counsel asks for a third-party signature audit trail, or after
       in-house PDF signing ships.

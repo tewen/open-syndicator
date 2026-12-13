@@ -2,7 +2,14 @@
 import { PgBoss } from "pg-boss";
 import nodemailer from "nodemailer";
 import { createPool } from "@os/db";
-import { createObjectStore, createScanner, loadConfig, processK1Batch, processReportJob } from "@os/api";
+import {
+  createObjectStore,
+  createScanner,
+  loadConfig,
+  processK1Batch,
+  processReportJob,
+  processSubscriptionPdf,
+} from "@os/api";
 import { drainOutbox } from "./outbox";
 
 /**
@@ -30,10 +37,12 @@ const boss = new PgBoss(
 boss.on("error", (e) => console.error("[pg-boss]", e));
 await boss.start();
 
-for (const q of ["outbox", "k1", "reports"]) await boss.createQueue(q, { policy: "singleton" });
+for (const q of ["outbox", "k1", "reports", "subscription-pdfs"])
+  await boss.createQueue(q, { policy: "singleton" });
 await boss.schedule("outbox", "* * * * *");
 await boss.schedule("k1", "* * * * *");
 await boss.schedule("reports", "* * * * *");
+await boss.schedule("subscription-pdfs", "* * * * *");
 
 await boss.work("outbox", async () => {
   const r = await drainOutbox(sql, mailer, { from, appOrigin: config.appOrigin });
@@ -62,6 +71,21 @@ await boss.work("reports", async () => {
       console.error(`[reports] ${j.id} failed: ${(e as Error).message}`);
     }
   }
+});
+
+// Signed subscription agreements. A download renders one on the spot if this hasn't run yet.
+await boss.work("subscription-pdfs", async () => {
+  const queued = await sql<
+    { organization_id: string; id: string }[]
+  >`SELECT * FROM os_queued_subscription_pdfs(20)`;
+  for (const q of queued) {
+    try {
+      await processSubscriptionPdf({ sql, store }, q.organization_id, q.id);
+    } catch (e) {
+      console.error(`[subscription-pdfs] ${q.id} failed: ${(e as Error).message}`);
+    }
+  }
+  if (queued.length) console.log(`[subscription-pdfs] processed ${queued.length}`);
 });
 
 console.log("worker started");

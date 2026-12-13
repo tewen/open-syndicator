@@ -10,3 +10,4 @@ export {
 } from "./integrations/storage";
 export { processReportJob } from "./routes/reports";
 export { ClamAvScanner, createScanner } from "./integrations/scanner";
+export { processSubscriptionPdf } from "./routes/subscriptionPdfs";
