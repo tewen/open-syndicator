@@ -51,6 +51,7 @@ interface MembershipSummary {
   organization_id: string;
   organization_name: string;
   slug: string;
+  branding_json: Record<string, unknown> | null;
   role: Role;
 }
 
@@ -95,7 +96,7 @@ export async function authRoutes(app: FastifyInstance) {
       { orgId: null, userId },
       (tx) =>
         tx<MembershipSummary[]>`
-        SELECT m.organization_id, o.name AS organization_name, o.slug, m.role
+        SELECT m.organization_id, o.name AS organization_name, o.slug, o.branding_json, m.role
         FROM memberships m JOIN LATERAL os_resolve_org_by_id(m.organization_id) o ON true
         WHERE m.user_id = ${userId} AND m.disabled_at IS NULL ORDER BY o.name`,
     );
@@ -602,6 +603,7 @@ export async function authRoutes(app: FastifyInstance) {
         organizationName: m.organization_name,
         slug: m.slug,
         role: m.role,
+        branding: m.branding_json ?? {},
       })),
       activeOrganizationId: s.active_org_id,
       mfaVerified: s.mfa_verified_at !== null,

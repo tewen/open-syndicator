@@ -885,11 +885,65 @@ export const capitalCallsApi = {
   remove: (id: string) => apiRequest<OkResponse>(`/v1/capital-calls/${enc(id)}`, { method: "DELETE" }),
 };
 
+export type GpRole = "gp_admin" | "gp_staff" | "gp_readonly";
+export interface OrganizationSettings {
+  id: string;
+  name: string;
+  slug: string;
+  branding: { primaryColor: string | null; logoUrl: string | null };
+  dualControlDistributions: boolean;
+  requireDocumentReview: boolean;
+  mfaRequired: boolean;
+}
+export interface OrganizationUpdate {
+  name?: string;
+  /** null clears a token. */
+  branding?: { primaryColor?: string | null; logoUrl?: string | null };
+}
+export interface SafeguardsUpdate {
+  dualControlDistributions?: boolean;
+  requireDocumentReview?: boolean;
+}
+export interface TeamMember {
+  id: string;
+  userId: string;
+  email: string;
+  displayName: string | null;
+  role: GpRole;
+  createdAt: IsoDateTime;
+  disabledAt: IsoDateTime | null;
+  mfaEnrolled: boolean;
+}
+export interface TeamInvitation {
+  id: string;
+  email: string;
+  role: GpRole;
+  createdAt: IsoDateTime;
+  expiresAt: IsoDateTime;
+}
+
 export const settingsApi = {
   nacha: (signal?: AbortSignal) =>
     apiRequest<{ settings: NachaSettings | null }>("/v1/settings/nacha", sig(signal)),
   saveNacha: (body: NachaSettings) =>
     apiRequest<{ settings: NachaSettings }>("/v1/settings/nacha", { method: "PUT", body }),
+  organization: (signal?: AbortSignal) =>
+    apiRequest<{ organization: OrganizationSettings }>("/v1/settings/organization", sig(signal)),
+  updateOrganization: (body: OrganizationUpdate) =>
+    apiRequest<{ organization: OrganizationSettings }>("/v1/settings/organization", {
+      method: "PATCH",
+      body,
+    }),
+  updateSafeguards: (body: SafeguardsUpdate) =>
+    apiRequest<{ organization: OrganizationSettings }>("/v1/settings/security", { method: "PATCH", body }),
+  team: (signal?: AbortSignal) =>
+    apiRequest<{ members: TeamMember[]; invitations: TeamInvitation[] }>("/v1/settings/members", sig(signal)),
+  updateMember: (id: string, body: { role?: GpRole; disabled?: boolean }) =>
+    apiRequest<{ ok: true }>(`/v1/settings/members/${enc(id)}`, { method: "PATCH", body }),
+  invite: (body: { email: string; role: GpRole }) =>
+    apiRequest<{ invitationId: string }>("/v1/invitations", { method: "POST", body }),
+  revokeInvitation: (id: string) =>
+    apiRequest<{ ok: true }>(`/v1/settings/invitations/${enc(id)}`, { method: "DELETE" }),
 };
 
 export const distributionsApi = {

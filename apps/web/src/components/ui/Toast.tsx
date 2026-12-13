@@ -136,16 +136,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--os-tabbar-height)+env(safe-area-inset-bottom)+0.5rem)] z-50 flex justify-center px-3 md:inset-x-auto md:right-4 md:bottom-4 md:w-96 md:px-0">
         <div className="flex w-full max-w-md flex-col gap-2">
-          <ol role="status" aria-live="polite" aria-label="Notifications" className={region}>
-            {polite.map((t) => (
-              <ToastView key={t.id} toast={t} onDismiss={() => dismiss(t.id)} />
-            ))}
-          </ol>
-          <ol role="alert" aria-live="assertive" aria-label="Errors" className={region}>
-            {assertive.map((t) => (
-              <ToastView key={t.id} toast={t} onDismiss={() => dismiss(t.id)} />
-            ))}
-          </ol>
+          {/* The live-region role sits on a wrapper: on the <ol> itself it would replace list semantics. */}
+          <div role="status" aria-live="polite" aria-label="Notifications">
+            <ol className={region}>
+              {polite.map((t) => (
+                <ToastView key={t.id} toast={t} onDismiss={() => dismiss(t.id)} />
+              ))}
+            </ol>
+          </div>
+          <div role="alert" aria-live="assertive" aria-label="Errors">
+            <ol className={region}>
+              {assertive.map((t) => (
+                <ToastView key={t.id} toast={t} onDismiss={() => dismiss(t.id)} />
+              ))}
+            </ol>
+          </div>
         </div>
       </div>
     </ToastContext.Provider>

@@ -388,6 +388,50 @@ const lpHoldings = [
   },
 ];
 
+const orgSettings = {
+  id: "o1",
+  name: "Example Capital Partners",
+  slug: "example",
+  branding: { primaryColor: "#1d5b85" as string | null, logoUrl: null as string | null },
+  dualControlDistributions: true,
+  requireDocumentReview: false,
+  mfaRequired: true,
+};
+
+const team = {
+  members: [
+    {
+      id: "m1",
+      userId: "u1",
+      email: "alex@example.com",
+      displayName: "Alex Morgan",
+      role: "gp_admin",
+      createdAt: "2026-01-02T10:00:00Z",
+      disabledAt: null,
+      mfaEnrolled: true,
+    },
+    {
+      id: "m2",
+      userId: "u3",
+      email: "sam@example.com",
+      displayName: "Sam Ortiz",
+      role: "gp_staff",
+      createdAt: "2026-03-10T10:00:00Z",
+      disabledAt: null,
+      mfaEnrolled: false,
+    },
+  ],
+  invitations: [
+    {
+      id: "i1",
+      email: "pat@example.com",
+      role: "gp_readonly",
+      createdAt: "2026-12-01T10:00:00Z",
+      expiresAt: "2026-12-15T10:00:00Z",
+    },
+  ],
+};
+
 /** Route every /api/v1 call used by the GP and LP screens to in-memory fixtures. */
 export async function mockApi(
   page: Page,
@@ -578,6 +622,20 @@ export async function mockApi(
           "## Highlights\n\nOccupancy reached **94%**.\n\n<script>alert(1)</script>\n\n[Unsafe](javascript:alert(1)) and [safe](https://example.com).",
       });
     }
+    if (path === "/v1/settings/organization" && method === "GET")
+      return json(route, 200, { organization: orgSettings });
+    if (path === "/v1/settings/organization" && method === "PATCH") {
+      const b = body as { name?: string; branding?: typeof orgSettings.branding };
+      return json(route, 200, {
+        organization: {
+          ...orgSettings,
+          name: b.name ?? orgSettings.name,
+          branding: { ...orgSettings.branding, ...b.branding },
+        },
+      });
+    }
+    if (path === "/v1/settings/members" && method === "GET") return json(route, 200, team);
+    if (path === "/v1/settings/nacha" && method === "GET") return json(route, 200, { settings: null });
     return json(route, 404, { error: { code: "not_found", message: `No fixture for ${method} ${path}` } });
   });
   return { requests };

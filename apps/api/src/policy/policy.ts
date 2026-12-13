@@ -13,6 +13,8 @@ export type Role = (typeof ROLES)[number];
 export const ACTIONS = [
   "org:read",
   "org:update",
+  /** Turning safeguards such as dual control on or off. */
+  "org:security",
   "members:manage",
   "contact:read",
   "contact:write",
@@ -119,6 +121,7 @@ export const STEP_UP_ACTIONS: ReadonlySet<Action> = new Set<Action>([
  * account password alone is not enough (QUESTIONS.md #19).
  */
 export const STEP_UP_MFA_ACTIONS: ReadonlySet<Action> = new Set<Action>([
+  "org:security",
   "payment:export",
   "distribution:authorize",
   "bank:write",

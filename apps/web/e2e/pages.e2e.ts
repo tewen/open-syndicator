@@ -28,6 +28,7 @@ const GP_PAGES: Array<[string, string]> = [
   ["/app/offerings/new", "Web address"],
   ["/app/funds", "Harbor Industrial Fund I"],
   [`/app/funds/${ID.fund}`, "Chen Holdings LLC"],
+  ["/app/settings", "Organization and branding"],
 ];
 
 const LP_PAGES: Array<[string, string]> = [
@@ -143,4 +144,29 @@ test("update composer previews markdown and the audience", async ({ page }) => {
   await expect(panel.locator("b")).toHaveCount(0);
   await page.getByRole("button", { name: "Preview recipients" }).click();
   await expect(page.getByRole("status").filter({ hasText: "42" })).toContainText("42 recipients");
+});
+
+test("settings: branding preview follows the form; team lists members and invitations", async ({ page }) => {
+  await mockGpSession(page);
+  const { requests } = await mockApi(page);
+  await page.goto("/app/settings");
+  const color = page.getByLabel("Brand color", { exact: true });
+  await color.fill("#0f766e");
+  const preview = page.locator("[data-branded]").filter({ hasText: "Primary action" }).last();
+  await expect(preview).toHaveCSS("--os-brand", "#0f766e");
+  await color.fill("teal");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Use a hex color such as #1d5b85.")).toBeVisible();
+  await color.fill("#0F766E");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Organization updated")).toBeVisible();
+  expect(requests.find((r) => r.method === "PATCH")?.body).toMatchObject({
+    branding: { primaryColor: "#0f766e", logoUrl: null },
+  });
+
+  await page.getByRole("tab", { name: "Team" }).click();
+  await expect(page.getByText("Sam Ortiz").filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText("Needs 2-step setup").filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText("pat@example.com").filter({ visible: true }).first()).toBeVisible();
+  await expectNoSeriousA11yViolations(page);
 });

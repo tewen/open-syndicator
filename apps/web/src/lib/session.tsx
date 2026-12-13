@@ -25,6 +25,8 @@ export interface SessionContextValue extends SessionState {
   activeMembership: Membership | null;
   branding: Branding;
   reload: () => void;
+  /** Re-fetch /me in the background (e.g. after branding changes) without a loading state. */
+  refresh: () => void;
   switchOrganization: (organizationId: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -87,6 +89,7 @@ export function SessionProvider({ audience, children }: { audience: Audience; ch
     setState((s) => ({ ...s, status: "loading", error: null }));
     setAttempt((a) => a + 1);
   }, []);
+  const refresh = useCallback(() => setAttempt((a) => a + 1), []);
 
   const switchOrganization = useCallback(
     async (organizationId: string) => {
@@ -112,10 +115,11 @@ export function SessionProvider({ audience, children }: { audience: Audience; ch
       activeMembership,
       branding: resolveBranding(activeMembership?.branding, activeMembership?.organizationName),
       reload,
+      refresh,
       switchOrganization,
       signOut,
     };
-  }, [state, reload, switchOrganization, signOut]);
+  }, [state, reload, refresh, switchOrganization, signOut]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

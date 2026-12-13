@@ -32,6 +32,7 @@ import {
 import { formatDate, humanize, todayIso } from "@/lib/format";
 import { compareCents, formatCents } from "@/lib/money";
 import { useQuery } from "@/lib/use-query";
+import { NACHA_FIELDS } from "./nacha";
 import { StatusFor } from "./status";
 import { TIER_LABEL } from "./tierLabels";
 
@@ -178,27 +179,6 @@ function OverrideDialog({
     </ConfirmDialog>
   );
 }
-
-const NACHA_FIELDS: Array<{
-  key: keyof NachaExportRequest;
-  label: string;
-  hint?: string;
-  pattern?: RegExp;
-  max?: number;
-}> = [
-  { key: "immediateDestination", label: "Bank routing number (immediate destination)", pattern: /^\d{9}$/ },
-  { key: "immediateDestinationName", label: "Bank name", max: 23 },
-  {
-    key: "immediateOrigin",
-    label: "Immediate origin",
-    hint: "Usually your company ID, as given by your bank.",
-    max: 10,
-  },
-  { key: "immediateOriginName", label: "Origin name", max: 23 },
-  { key: "companyName", label: "Company name", max: 16 },
-  { key: "companyIdentification", label: "Company identification", max: 10 },
-  { key: "originatingDfiId", label: "Originating bank ID (8 digits)", pattern: /^\d{8}$/ },
-];
 
 function NachaDialog({ dist, onClose }: { dist: Distribution; onClose: () => void }) {
   const toast = useToast();
