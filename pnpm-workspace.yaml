@@ -1,3 +1,6 @@
 packages:
   - "apps/*"
   - "packages/*"
+allowBuilds:
+  # tsx and vite depend on esbuild; its postinstall only verifies the platform binary.
+  esbuild: true
