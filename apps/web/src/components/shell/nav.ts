@@ -36,6 +36,7 @@ export const LP_NAV: readonly NavItem[] = [
   { href: "/portal/documents", label: "Documents", icon: "documents", primary: true },
   { href: "/portal/tax-center", label: "Tax Center", icon: "tax", primary: true },
   { href: "/portal/updates", label: "Updates", icon: "updates" },
+  { href: "/portal/bank-details", label: "Bank details", icon: "distributions" },
   { href: "/portal/profile", label: "Profile", icon: "profile", primary: true },
 ];
 

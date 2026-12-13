@@ -176,6 +176,7 @@ const dist = {
       netCents: "2500000",
       overrideReason: null,
       paymentStatus: "unpaid",
+      entityId: null,
     },
     {
       id: "d2",
@@ -189,6 +190,7 @@ const dist = {
       netCents: "2500000",
       overrideReason: null,
       paymentStatus: "unpaid",
+      entityId: null,
     },
     {
       id: "d3",
@@ -202,6 +204,7 @@ const dist = {
       netCents: "1600000",
       overrideReason: null,
       paymentStatus: "unpaid",
+      entityId: null,
     },
     {
       id: "d4",
@@ -215,6 +218,7 @@ const dist = {
       netCents: "2260000",
       overrideReason: null,
       paymentStatus: "unpaid",
+      entityId: null,
     },
     {
       id: "d5",
@@ -228,6 +232,38 @@ const dist = {
       netCents: "1020000",
       overrideReason: null,
       paymentStatus: null,
+      entityId: null,
+    },
+  ],
+  bankDetailsRequestedAt: "2026-10-01T15:00:00Z",
+  bankDetails: [
+    {
+      entityId: ID.entity1,
+      legalName: "Morgan Family Trust",
+      distributionMethod: "ach",
+      unpaidCents: "6360000",
+      state: "confirmed",
+      routingNumber: "021000021",
+      accountLast4: "6789",
+      accountType: "checking",
+      matchesPrevious: false,
+      confirmedAs: "investor",
+      confirmedAt: "2026-10-02T15:00:00Z",
+      usableAfter: "2099-10-03T15:00:00Z",
+    },
+    {
+      entityId: ID.entity2,
+      legalName: "Chen Holdings LLC",
+      distributionMethod: "ach",
+      unpaidCents: "2500000",
+      state: "needed",
+      routingNumber: null,
+      accountLast4: null,
+      accountType: null,
+      matchesPrevious: null,
+      confirmedAs: null,
+      confirmedAt: null,
+      usableAfter: null,
     },
   ],
 };
@@ -748,6 +784,33 @@ export async function mockApi(
         items: documents.filter((d) => d.publishedAt),
         taxCenter: { "2025": [documents[2]], "2024": [documents[3]] },
       });
+    }
+    if (path === "/v1/lp/bank-details") {
+      return json(route, 200, {
+        items: [
+          {
+            distributionId: ID.dist,
+            fundName: "Riverside Apartments LLC",
+            distributionDate: "2026-09-30",
+            entityId: ID.entity1,
+            entityName: "Morgan Family Trust",
+            amountCents: "6360000",
+            bankDetails: {
+              state: "needed",
+              routingNumber: null,
+              accountLast4: null,
+              accountType: null,
+              matchesPrevious: null,
+              confirmedAs: null,
+              confirmedAt: null,
+              usableAfter: null,
+            },
+          },
+        ],
+      });
+    }
+    if (m(/^\/v1\/lp\/bank-details\/[^/]+\/[^/]+$/) && method === "PUT") {
+      return json(route, 200, { usableAfter: "2099-10-03T15:00:00Z" });
     }
     if (path === "/v1/lp/updates")
       return json(route, 200, {

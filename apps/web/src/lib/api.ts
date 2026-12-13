@@ -464,6 +464,41 @@ export interface DistributionLine {
   netCents: Cents;
   overrideReason: string | null;
   paymentStatus: string | null;
+  entityId: string | null;
+}
+/** Bank details confirmed for one distribution; nothing is kept on file between distributions. */
+export interface BankDetailsStatus {
+  /** not_needed: not paid by ACH. needed: not entered yet. confirmed: entered. erased: paid. */
+  state: "not_needed" | "needed" | "confirmed" | "erased";
+  routingNumber: string | null;
+  accountLast4: string | null;
+  accountType: "checking" | "savings" | null;
+  /** null when there's no earlier distribution to compare with. */
+  matchesPrevious: boolean | null;
+  confirmedAs: "investor" | "sponsor" | null;
+  confirmedAt: IsoDateTime | null;
+  /** A new or changed account can't be paid before this. */
+  usableAfter: IsoDateTime | null;
+}
+export interface DistributionBankDetails extends BankDetailsStatus {
+  entityId: string;
+  legalName: string;
+  distributionMethod: "ach" | "check" | "wire" | "manual";
+  unpaidCents: Cents;
+}
+export interface BankDetailsInput {
+  routingNumber: string;
+  accountNumber: string;
+  accountType: "checking" | "savings";
+}
+export interface LpBankDetailsItem {
+  distributionId: string;
+  fundName: string;
+  distributionDate: IsoDate;
+  entityId: string;
+  entityName: string;
+  amountCents: Cents;
+  bankDetails: BankDetailsStatus;
 }
 export interface Distribution {
   id: string;
@@ -476,6 +511,8 @@ export interface Distribution {
   linesTotalCents: Cents;
   byTier: Record<string, { lpCents: Cents; gpCents: Cents }>;
   lines: DistributionLine[];
+  bankDetailsRequestedAt: IsoDateTime | null;
+  bankDetails: DistributionBankDetails[];
 }
 export interface CreateDistributionRequest {
   planId: string;
@@ -988,6 +1025,15 @@ export const distributionsApi = {
     apiRequest<{ distribution: Distribution }>(`/v1/distributions/${enc(id)}/authorize`, {
       body: note ? { note } : {},
     }),
+  requestBankDetails: (id: string) =>
+    apiRequest<{ investors: number; emails: number }>(`/v1/distributions/${enc(id)}/bank-details/request`, {
+      method: "POST",
+    }),
+  enterBankDetails: (id: string, entityId: string, body: BankDetailsInput) =>
+    apiRequest<{ usableAfter: IsoDateTime }>(
+      `/v1/distributions/${enc(id)}/entities/${enc(entityId)}/bank-details`,
+      { method: "PUT", body },
+    ),
   markPaid: (id: string, body: MarkPaidRequest) =>
     apiRequest<{ distribution: Distribution }>(`/v1/distributions/${enc(id)}/mark-paid`, { body }),
   exportNacha: (id: string, body: NachaExportRequest) =>
@@ -1092,6 +1138,13 @@ export const lpApi = {
   updates: (signal?: AbortSignal) => apiRequest<{ items: LpUpdateSummary[] }>("/v1/lp/updates", sig(signal)),
   update: (id: string, signal?: AbortSignal) =>
     apiRequest<LpUpdate>(`/v1/lp/updates/${enc(id)}`, sig(signal)),
+  bankDetails: (signal?: AbortSignal) =>
+    apiRequest<{ items: LpBankDetailsItem[] }>("/v1/lp/bank-details", sig(signal)),
+  confirmBankDetails: (distributionId: string, entityId: string, body: BankDetailsInput) =>
+    apiRequest<{ usableAfter: IsoDateTime }>(`/v1/lp/bank-details/${enc(distributionId)}/${enc(entityId)}`, {
+      method: "PUT",
+      body,
+    }),
 };
 
 // Reports

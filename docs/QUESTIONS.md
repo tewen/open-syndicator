@@ -119,3 +119,12 @@ could continue; answer or override any of them and I'll adjust.
 39. ~~Production object storage~~ **Answered:** Cloudflare R2 to start. The S3 client works with
     it as is; README and `.env.example` document the setup (private bucket, scoped token,
     `S3_REGION=auto`, the `exports/` lifecycle rule and CORS for signed uploads).
+40. ~~Investor bank accounts for ACH~~ **Answered:** don't keep them on file; investors confirm
+    their bank details for each distribution. The GP confirms a distribution, clicks "Request
+    bank details" (investors paid by ACH are emailed a portal link), and each investing entity
+    enters its account once per distribution, with a second factor. The account number is
+    encrypted for that distribution only and erased when the payment is marked paid, the
+    distribution ends, or 30 days pass (hourly worker sweep). A keyed fingerprint is kept so the
+    next confirmation shows "same as last time" or "changed"; a new or changed account waits 24
+    hours, and every owner and signer is emailed. The GP can also enter details an investor gave
+    them directly. The earlier token vault (`bank_account_refs`) is no longer used.

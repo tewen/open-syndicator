@@ -39,6 +39,7 @@ const LP_PAGES: Array<[string, string]> = [
   ["/portal/tax-center", "2025 Schedule K-1"],
   ["/portal/updates", "Q3 2026 update: lease-up ahead of plan"],
   [`/portal/updates/${ID.update}`, "Occupancy reached"],
+  ["/portal/bank-details", "Morgan Family Trust"],
 ];
 
 for (const [path, marker] of [...GP_PAGES, ...LP_PAGES]) {
@@ -223,4 +224,34 @@ test("settings: branding preview follows the form; team lists members and invita
   await expect(page.getByText("Needs 2-step setup").filter({ visible: true }).first()).toBeVisible();
   await expect(page.getByText("pat@example.com").filter({ visible: true }).first()).toBeVisible();
   await expectNoSeriousA11yViolations(page);
+});
+
+test("GP sees each investor's bank details for a distribution, with changed accounts flagged", async ({
+  page,
+}) => {
+  await mockGpSession(page);
+  await mockApi(page);
+  await page.goto(`/app/distributions/${ID.dist}`);
+  const section = page.locator("section", { has: page.getByRole("heading", { name: "Bank details" }) });
+  await expect(section.getByText("Changed since last time").filter({ visible: true }).first()).toBeVisible();
+  await expect(section.getByText("Needed").filter({ visible: true }).first()).toBeVisible();
+  await expect(section.getByRole("button", { name: "Send reminder" })).toBeVisible();
+});
+
+test("LP confirms bank details for a distribution, with the account entered twice", async ({ page }) => {
+  await mockLpSession(page);
+  await mockApi(page);
+  await page.goto("/portal");
+  await page.getByRole("link", { name: "Confirm bank details" }).click();
+  await expect(page).toHaveURL(/\/portal\/bank-details$/);
+  await page.getByRole("button", { name: "Confirm bank details" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Routing number").fill("021000021");
+  await dialog.getByLabel("Account number", { exact: true }).fill("123456789");
+  await dialog.getByLabel("Account number again").fill("123456780");
+  await dialog.getByRole("button", { name: "Confirm bank details" }).click();
+  await expect(dialog.getByText("The account numbers don't match.")).toBeVisible();
+  await dialog.getByLabel("Account number again").fill("123456789");
+  await dialog.getByRole("button", { name: "Confirm bank details" }).click();
+  await expect(page.getByText("Bank details confirmed")).toBeVisible();
 });

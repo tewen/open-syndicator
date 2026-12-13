@@ -113,6 +113,17 @@ export class FieldCipher {
       .digest();
   }
 
+  /**
+   * Keyed fingerprint of a bank account, per organization, kept after the account number itself is
+   * erased so a later confirmation can tell whether the account changed. Domain-separated from the
+   * tax ID index.
+   */
+  bankFingerprint(routing: string, account: string, orgId: string): Buffer {
+    return createHmac("sha256", this.hmacKey)
+      .update(`bank:${orgId}:${routing}:${account.replace(/\D/g, "")}`)
+      .digest();
+  }
+
   blindIndexEquals(a: Buffer, b: Buffer): boolean {
     return a.length === b.length && timingSafeEqual(a, b);
   }

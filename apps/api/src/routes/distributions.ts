@@ -14,7 +14,7 @@ import {
 import { HttpError, badRequest, conflict, mutate, notFound, read } from "../lib/context";
 import { appendLedger, loadLedgers } from "../domain/ledger";
 import { canAccessFund, type Principal } from "../policy/policy";
-import type { BankVault } from "../integrations/bankVault";
+import { distributionBankDetails, eraseWhenPaid, revealForExport } from "./bankDetails";
 import { type NachaSettings, nachaSettingsSchema } from "./settings";
 import { camelRows } from "../lib/case";
 
@@ -83,11 +83,13 @@ interface DistRow {
   created_by: string | null;
   confirmed_by: string | null;
   authorized_by: string | null;
+  bank_details_requested_at: Date | null;
 }
 
 async function loadDist(tx: Tx, p: Principal, id: string, lock = false): Promise<DistRow> {
   const [d] = await tx<DistRow[]>`
-    SELECT id, fund_id, plan_id, distribution_date::text, total_cents, status, classification, created_by, confirmed_by, authorized_by
+    SELECT id, fund_id, plan_id, distribution_date::text, total_cents, status, classification, created_by, confirmed_by, authorized_by,
+           bank_details_requested_at
     FROM distributions WHERE id = ${id} ${lock ? tx`FOR UPDATE` : tx``}`;
   if (!d || !canAccessFund(p, d.fund_id)) throw notFound();
   return d;
@@ -107,11 +109,12 @@ async function distDetail(tx: Tx, d: DistRow) {
       override_reason: string | null;
       payment_id: string | null;
       legal_name: string | null;
+      entity_id: string | null;
       payment_status: string | null;
     }[]
   >`
     SELECT l.id, l.position_id, l.participant, l.tier_id, l.kind, l.amount_cents, l.deduction_cents, l.net_cents, l.override_reason, l.payment_id,
-           e.legal_name, pay.status AS payment_status
+           e.legal_name, e.id AS entity_id, pay.status AS payment_status
     FROM distribution_line_items l
     LEFT JOIN positions p ON p.id = l.position_id
     LEFT JOIN investing_entities e ON e.id = p.entity_id
@@ -131,6 +134,7 @@ async function distDetail(tx: Tx, d: DistRow) {
     totalCents: d.total_cents,
     status: d.status,
     classification: d.classification,
+    bankDetailsRequestedAt: d.bank_details_requested_at,
     linesTotalCents: lines.reduce((s, l) => s + l.amount_cents, 0n),
     byTier,
     lines: lines.map((l) => ({
@@ -145,7 +149,10 @@ async function distDetail(tx: Tx, d: DistRow) {
       netCents: l.net_cents,
       overrideReason: l.override_reason,
       paymentStatus: l.payment_status,
+      entityId: l.entity_id,
     })),
+    /** Per investor: who still needs to confirm bank details for an ACH payment (DIST-03). */
+    bankDetails: await distributionBankDetails(tx, d.id),
   };
 }
 
@@ -157,8 +164,9 @@ const LEDGER_KIND: Record<string, "return_of_capital" | "pref_paid" | "profit" |
   mgmt_fee: null,
 };
 
-export async function distributionRoutes(app: FastifyInstance, opts: { vault: BankVault }) {
+export async function distributionRoutes(app: FastifyInstance) {
   const r = app.withTypeProvider<ZodTypeProvider>();
+  const cipher = app.config.cipher;
 
   // ---------------- Waterfall plans (DIST-01) ----------------
   r.get(
@@ -310,7 +318,8 @@ export async function distributionRoutes(app: FastifyInstance, opts: { vault: Ba
     read(req, "distribution:read", async (tx, p) => {
       if (!canAccessFund(p, req.params.fundId)) throw notFound();
       const rows = await tx<DistRow[]>`
-        SELECT id, fund_id, plan_id, distribution_date::text, total_cents, status, classification, created_by, confirmed_by, authorized_by
+        SELECT id, fund_id, plan_id, distribution_date::text, total_cents, status, classification, created_by, confirmed_by, authorized_by,
+               bank_details_requested_at
         FROM distributions WHERE fund_id = ${req.params.fundId} ORDER BY distribution_date DESC, created_at DESC LIMIT 200`;
       const items = [];
       for (const d of rows) items.push(await distDetail(tx, d));
@@ -483,6 +492,8 @@ export async function distributionRoutes(app: FastifyInstance, opts: { vault: Ba
           }
           paidCount++;
         }
+        // The account numbers were only needed to send these payments.
+        await eraseWhenPaid(tx, d.id);
         const { unpaid } = one(
           await tx<
             { unpaid: number }[]
@@ -500,7 +511,7 @@ export async function distributionRoutes(app: FastifyInstance, opts: { vault: Ba
       }),
   );
 
-  // ---------------- Exports (DIST-03): step-up + audited, account numbers never persisted ----------------
+  // ---------------- Exports (DIST-03): step-up + audited; account numbers decrypted only here ----------------
   r.post(
     "/distributions/:id/exports/nacha",
     {
@@ -517,40 +528,18 @@ export async function distributionRoutes(app: FastifyInstance, opts: { vault: Ba
         const d = await loadDist(tx, p, req.params.id);
         if (!["authorized", "sending", "partially_failed"].includes(d.status))
           throw conflict("Authorize the distribution before exporting payments");
-        const rows = await tx<
-          {
-            line_id: string;
-            net_cents: bigint;
-            legal_name: string;
-            provider_token: string;
-            routing_number: string | null;
-            account_type: string;
-          }[]
-        >`
-          SELECT l.id AS line_id, l.net_cents, e.legal_name, b.provider_token, b.routing_number, b.account_type
-          FROM distribution_line_items l
-          JOIN positions pos ON pos.id = l.position_id
-          JOIN investing_entities e ON e.id = pos.entity_id
-          JOIN LATERAL (
-            SELECT * FROM bank_account_refs b WHERE b.entity_id = e.id AND b.disabled_at IS NULL AND b.verified_at IS NOT NULL
-              AND b.usable_after <= now() ORDER BY b.created_at DESC LIMIT 1
-          ) b ON true
-          WHERE l.distribution_id = ${d.id} AND l.payment_id IS NULL AND e.distribution_method = 'ach' AND l.net_cents > 0
-          ORDER BY pos.effective_date, pos.id`;
+        const rows = await revealForExport(tx, cipher, p.organizationId, d.id);
         if (rows.length === 0)
-          throw badRequest("No unpaid ACH lines with a verified bank account past its cooling period");
-        const entries: EntryInput[] = [];
-        for (const row of rows) {
-          if (!row.routing_number) throw badRequest(`Missing routing number for ${row.legal_name}`);
-          entries.push({
-            transactionCode: row.account_type === "savings" ? 32 : 22,
-            receivingDfiRouting: row.routing_number,
-            dfiAccountNumber: await opts.vault.revealAccountNumber(row.provider_token),
-            amountCents: row.net_cents,
-            individualId: row.line_id.replace(/-/g, "").slice(0, 15),
-            receiverName: row.legal_name,
-          });
-        }
+          throw badRequest("No unpaid ACH lines have confirmed bank details past their 24-hour hold");
+        const entries: EntryInput[] = rows.map((row) => ({
+          transactionCode: row.accountType === "savings" ? 32 : 22,
+          receivingDfiRouting: row.routingNumber,
+          dfiAccountNumber: row.accountNumber,
+          amountCents: row.netCents,
+          // The random tail of the entity id, so returns can be matched to the investor.
+          individualId: row.entityId.replace(/-/g, "").slice(-15),
+          receiverName: row.legalName,
+        }));
         const [org] = await tx<{ nacha_settings_json: Partial<NachaSettings> }[]>`
           SELECT nacha_settings_json FROM organizations WHERE id = ${p.organizationId}`;
         const merged = nachaSettingsSchema.safeParse({ ...org?.nacha_settings_json, ...req.body });
@@ -685,44 +674,6 @@ export async function distributionRoutes(app: FastifyInstance, opts: { vault: Ba
         .header("content-disposition", 'attachment; filename="payment-register.csv"')
         .header("cache-control", "no-store")
         .send(csv);
-    },
-  );
-
-  // ---------------- Bank account refs (tokenized; P1 provider linking) ----------------
-  r.post(
-    "/entities/:id/bank-accounts",
-    {
-      schema: {
-        params: z.object({ id: z.uuid() }),
-        body: z.object({
-          provider: z.string().max(40),
-          providerToken: z.string().max(200),
-          last4: z.string().regex(/^\d{4}$/),
-          routingNumber: z.string().regex(/^\d{9}$/),
-          accountType: z.enum(["checking", "savings"]).default("checking"),
-        }),
-      },
-    },
-    async (req, reply) => {
-      const out = await mutate(req, "bank:write", async (tx, p, audit) => {
-        const [e] = await tx`SELECT id FROM investing_entities WHERE id = ${req.params.id}`;
-        if (!e) throw notFound();
-        await tx`UPDATE bank_account_refs SET disabled_at = now() WHERE entity_id = ${req.params.id} AND disabled_at IS NULL`;
-        // A changed account can't be paid for 24 hours (PORT-03 cooling period).
-        const [b] = await tx<{ id: string; usable_after: Date }[]>`
-          INSERT INTO bank_account_refs (organization_id, entity_id, provider, provider_token, last4, routing_number, account_type, verified_at, usable_after)
-          VALUES (${p.organizationId}, ${req.params.id}, ${req.body.provider}, ${req.body.providerToken}, ${req.body.last4}, ${req.body.routingNumber},
-                  ${req.body.accountType}, now(), now() + interval '24 hours')
-          RETURNING id, usable_after`;
-        await audit({
-          action: "create",
-          objectType: "bank_account_ref",
-          objectId: b!.id,
-          diffs: { entity_id: req.params.id, last4: req.body.last4, bank_token: "set" },
-        });
-        return { id: b!.id, usableAfter: b!.usable_after };
-      });
-      return reply.status(201).send(out);
     },
   );
 }

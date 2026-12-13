@@ -58,6 +58,9 @@ export async function seedOrg(owner: Sql, slug: string): Promise<{ orgId: string
       VALUES (${o}, ${fund!.id}, ${plan!.id}, '2026-01-01', 100) RETURNING id`;
     await tx`INSERT INTO distribution_line_items (organization_id, distribution_id, position_id, participant, tier_id, kind, amount_cents)
              VALUES (${o}, ${dist!.id}, ${pos!.id}, ${pos!.id}, 'roc', 'return_of_capital', 100)`;
+    await tx`INSERT INTO distribution_bank_confirmations (organization_id, distribution_id, entity_id, routing_number,
+               account_type, account_last4, account_enc, account_fingerprint, confirmed_by, confirmed_as, usable_after)
+             VALUES (${o}, ${dist!.id}, ${entity!.id}, '021000021', 'checking', '6789', '\\x00', '\\x00', ${u}, 'investor', now())`;
     const [bank] = await tx<{ id: string }[]>`
       INSERT INTO bank_account_refs (organization_id, entity_id, provider, provider_token, last4)
       VALUES (${o}, ${entity!.id}, 'test', 'tok_123', '6789') RETURNING id`;

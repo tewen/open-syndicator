@@ -39,6 +39,23 @@ const TEMPLATES: Record<string, (d: Data, ctx: Ctx) => RenderedEmail> = {
     subject: `Reminder: capital call due ${str(d.dueDate)}`,
     text: `This is a reminder that a capital call from ${ctx.orgName} is due ${str(d.dueDate)} and hasn't been fully received yet.\n\nDetails: ${link(ctx, "/portal/investments")}${footer(ctx)}`,
   }),
+  distribution_bank_details_request: (_d, ctx) => ({
+    subject: `Confirm your bank details for a distribution from ${ctx.orgName}`,
+    text: `${ctx.orgName} is preparing a distribution to you by direct deposit (ACH). Bank details aren't kept on file, so please confirm the account to pay for this distribution.\n\nConfirm them in your portal: ${link(ctx, "/portal/bank-details")}\n\nNo one from ${ctx.orgName} will ask for your account number by email. If you weren't expecting this, contact them by phone using a number you already have.${footer(ctx)}`,
+  }),
+  distribution_bank_details_confirmed: (d, ctx) => ({
+    subject: d.changed
+      ? `Security notice: new bank account entered for a distribution`
+      : `Bank details confirmed for a distribution`,
+    text:
+      (d.by === "sponsor"
+        ? `${ctx.orgName} entered bank details on your behalf for an upcoming distribution.`
+        : `Bank details were confirmed in your investor portal for an upcoming distribution.`) +
+      (d.changed
+        ? ` The account is new or different from the one used last time, so it can't be paid for 24 hours.\n\nIf you didn't make this change, contact ${ctx.orgName} by phone right away, using a number you already have.`
+        : ` It's the same account as last time.`) +
+      `\n\nReview it: ${link(ctx, "/portal/bank-details")}${footer(ctx)}`,
+  }),
   document_published: (_d, ctx) => ({
     subject: `New document from ${ctx.orgName}`,
     text: `${ctx.orgName} posted a new document for you.\n\nView it in your portal: ${link(ctx, "/portal/documents")}${footer(ctx)}`,

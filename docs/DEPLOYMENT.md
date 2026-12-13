@@ -217,6 +217,7 @@ A random password is printed once (or pass `-e ADMIN_PASSWORD=...` after `exec`)
 
 ## Known limitations
 
-- **ACH/NACHA export.** There is no production bank-account vault yet (planned for Phase 2), so
-  in production generating a NACHA file returns `501 bank_vault_unconfigured`.
+- **ACH/NACHA export.** Investors confirm bank details for each distribution; account numbers
+  are encrypted with `KEK_BASE64` and erased after payment (QUESTIONS.md #40). The worker must be
+  running for the hourly erase sweep and for the request emails.
 - The OpenAPI UI is served publicly at `/api/docs` (it documents the API; it grants no access).

@@ -5,7 +5,6 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { validateNachaFile } from "@os/nacha";
-import { DevBankVault } from "../src/integrations/bankVault";
 import { totp } from "../src/auth/totp";
 import { type TestEnv, buildTestApp, client, gpWithMfa, seedFund as seed, uniq } from "./helpers";
 
@@ -174,19 +173,32 @@ describe("distribution run (DIST-02/03, test W3 through the API)", () => {
     await admin2.ok("POST", "/auth/totp/enable", { code: totp(secret) });
     await admin2.ok("POST", `/v1/distributions/${distribution.id}/authorize`, {});
 
-    // Bank account on file, but still in its 24h cooling period: no ACH lines eligible.
+    // Bank details for this distribution, entered by the sponsor on the investor's behalf. A first
+    // account waits out the 24h hold, so no ACH lines are eligible yet.
     const acct = "000123456789";
-    await gp.c.ok(
-      "POST",
-      `/v1/entities/${positions.solo!.entityId}/bank-accounts`,
-      {
-        provider: "dev",
-        providerToken: DevBankVault.tokenFor(acct),
-        last4: "6789",
-        routingNumber: "021000021",
-      },
-      201,
-    );
+    const soloBank = `/v1/distributions/${distribution.id}/entities/${positions.solo!.entityId}/bank-details`;
+    const badRouting = await gp.c.call("PUT", soloBank, {
+      routingNumber: "021000022",
+      accountNumber: acct,
+      accountType: "checking",
+    });
+    expect(badRouting.statusCode).toBe(400);
+    await gp.c.ok("PUT", soloBank, {
+      routingNumber: "021000021",
+      accountNumber: acct,
+      accountType: "checking",
+    });
+    const held = (await gp.c.ok("GET", `/v1/distributions/${distribution.id}`)).distribution;
+    expect(held.bankDetails).toHaveLength(1);
+    expect(held.bankDetails[0]).toMatchObject({
+      entityId: positions.solo!.entityId,
+      unpaidCents: "140000000",
+      state: "confirmed",
+      accountLast4: "6789",
+      routingNumber: "021000021",
+      matchesPrevious: null,
+      confirmedAs: "sponsor",
+    });
     const nachaBody = {
       immediateDestination: "021000021",
       immediateDestinationName: "TEST BANK",
@@ -201,7 +213,7 @@ describe("distribution run (DIST-02/03, test W3 through the API)", () => {
       (await gp.c.call("POST", `/v1/distributions/${distribution.id}/exports/nacha`, nachaBody)).statusCode,
     ).toBe(400);
     const owner = (await import("@os/db")).createPool(process.env.TEST_DATABASE_OWNER_URL!, { max: 1 });
-    await owner`UPDATE bank_account_refs SET usable_after = now() - interval '1 minute' WHERE entity_id = ${positions.solo!.entityId}`;
+    await owner`UPDATE distribution_bank_confirmations SET usable_after = now() - interval '1 minute' WHERE entity_id = ${positions.solo!.entityId}`;
 
     const res = await gp.c.call("POST", `/v1/distributions/${distribution.id}/exports/nacha`, nachaBody);
     expect(res.statusCode, res.body).toBe(200);
@@ -230,15 +242,20 @@ describe("distribution run (DIST-02/03, test W3 through the API)", () => {
         .every((l) => l.length === 94),
     ).toBe(true);
     expect(res.body).toContain("0000140000000"); // $1,400,000.00 LP total in the entry/controls
-    // The raw account number is in the file but nowhere in the database.
-    const [leak] =
-      await owner`SELECT count(*)::int AS n FROM bank_account_refs WHERE provider_token LIKE ${"%" + acct + "%"} OR last4 = ${acct}`;
+    // The raw account number is in the file but stored only encrypted, and only until it's paid.
+    const [leak] = await owner`
+      SELECT count(*)::int AS n FROM distribution_bank_confirmations
+      WHERE position(${acct}::bytea IN account_enc) > 0 OR account_last4 = ${acct}`;
     expect(leak!.n).toBe(0);
-    await owner.end();
 
-    // Mark paid → ledger entries → completed.
+    // Mark paid → ledger entries → completed, and the account number is erased.
     const paid = await gp.c.ok("POST", `/v1/distributions/${distribution.id}/mark-paid`, { method: "ach" });
     expect(paid.distribution.status).toBe("completed");
+    expect(paid.distribution.bankDetails[0].state).toBe("erased");
+    const [kept] = await owner`
+      SELECT count(*)::int AS n FROM distribution_bank_confirmations WHERE entity_id = ${positions.solo!.entityId} AND account_enc IS NOT NULL`;
+    expect(kept!.n).toBe(0);
+    await owner.end();
 
     // A second distribution sees capital returned and pref paid: only profit split remains.
     const { distribution: d2 } = await gp.c.ok(

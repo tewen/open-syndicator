@@ -16,9 +16,22 @@ import { useQuery } from "@/lib/use-query";
 export function LpHome() {
   const dashboard = useQuery((s) => lpApi.dashboard(s), []);
   const updates = useQuery((s) => lpApi.updates(s), []);
+  const bank = useQuery((s) => lpApi.bankDetails(s), []);
+  const bankNeeded = bank.data?.items.filter((i) => i.bankDetails.state === "needed").length ?? 0;
 
   return (
     <div className="flex flex-col gap-6">
+      {bankNeeded > 0 ? (
+        <Card
+          title="Confirm your bank details"
+          description={
+            bankNeeded === 1
+              ? "A distribution is ready to be paid to you by direct deposit."
+              : `${bankNeeded} distributions are ready to be paid to you by direct deposit.`
+          }
+          actions={<ButtonLink href="/portal/bank-details">Confirm bank details</ButtonLink>}
+        />
+      ) : null}
       <QueryView
         query={dashboard}
         what="Your summary"

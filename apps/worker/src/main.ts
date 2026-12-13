@@ -37,12 +37,13 @@ const boss = new PgBoss(
 boss.on("error", (e) => console.error("[pg-boss]", e));
 await boss.start();
 
-for (const q of ["outbox", "k1", "reports", "subscription-pdfs"])
+for (const q of ["outbox", "k1", "reports", "subscription-pdfs", "erase-bank-details"])
   await boss.createQueue(q, { policy: "singleton" });
 await boss.schedule("outbox", "* * * * *");
 await boss.schedule("k1", "* * * * *");
 await boss.schedule("reports", "* * * * *");
 await boss.schedule("subscription-pdfs", "* * * * *");
+await boss.schedule("erase-bank-details", "17 * * * *");
 
 await boss.work("outbox", async () => {
   const r = await drainOutbox(sql, mailer, { from, appOrigin: config.appOrigin });
@@ -97,3 +98,10 @@ const shutdown = async () => {
 };
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);
+
+// Investors' account numbers are kept only until the payment is recorded, the distribution ends, or
+// 30 days pass. Recording a payment erases them at once; this hourly sweep catches the rest.
+await boss.work("erase-bank-details", async () => {
+  const [row] = await sql<{ n: number }[]>`SELECT os_erase_stale_bank_details() AS n`;
+  if (row?.n) console.log(`[erase-bank-details] erased ${row.n}`);
+});

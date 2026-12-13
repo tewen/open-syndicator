@@ -23,6 +23,7 @@ import {
   saveFile,
   settingsApi,
   type Distribution,
+  type DistributionBankDetails,
   type DistributionLine,
   type MarkPaidRequest,
   type NachaExportRequest,
@@ -32,6 +33,16 @@ import {
 import { formatDate, humanize, todayIso } from "@/lib/format";
 import { compareCents, formatCents } from "@/lib/money";
 import { useQuery } from "@/lib/use-query";
+import {
+  AccountChangeBadge,
+  BankDetailsFields,
+  BankDetailsStatusPill,
+  EMPTY_BANK_FORM,
+  accountLabel,
+  toBankInput,
+  validateBankForm,
+  type BankDetailsForm,
+} from "@/components/payments/BankDetails";
 import { NACHA_FIELDS } from "./nacha";
 import { StatusFor } from "./status";
 import { TIER_LABEL } from "./tierLabels";
@@ -41,7 +52,181 @@ const PAYABLE = ["authorized", "sending", "partially_failed"];
 type DialogState =
   | { kind: "confirm" | "authorize" | "pay" | "nacha" | "positivePay" }
   | { kind: "override"; line: DistributionLine }
+  | { kind: "bank"; row: DistributionBankDetails }
   | null;
+
+/** States in which investors can be asked for, and can enter, bank details. */
+const BANK_OPEN = ["confirmed", "authorized", "sending", "partially_failed"];
+
+function BankDetailsSection({
+  dist,
+  onEnter,
+  onRequested,
+}: {
+  dist: Distribution;
+  onEnter: (row: DistributionBankDetails) => void;
+  onRequested: () => void;
+}) {
+  const toast = useToast();
+  const [sending, setSending] = useState(false);
+  const rows = dist.bankDetails.filter((b) => b.distributionMethod === "ach");
+  if (rows.length === 0 || dist.status === "draft") return null;
+  const open = BANK_OPEN.includes(dist.status);
+  const needed = rows.filter((r) => r.state === "needed").length;
+  const columns: Column<DistributionBankDetails>[] = [
+    { id: "investor", header: "Investor", primary: true, cell: (r) => r.legalName },
+    { id: "amount", header: "Unpaid", numeric: true, cell: (r) => formatCents(r.unpaidCents) },
+    { id: "status", header: "Status", cell: (r) => <BankDetailsStatusPill status={r} /> },
+    {
+      id: "account",
+      header: "Account",
+      cell: (r) =>
+        r.state === "confirmed" || r.state === "erased" ? (
+          <span className="flex flex-wrap items-center gap-2">
+            <span>
+              {accountLabel(r)} · {r.routingNumber}
+            </span>
+            <AccountChangeBadge status={r} />
+          </span>
+        ) : (
+          <span className="text-fg-muted">—</span>
+        ),
+    },
+    {
+      id: "by",
+      header: "Entered by",
+      hideOnMobile: true,
+      cell: (r) =>
+        r.confirmedAs ? (
+          <span>
+            {r.confirmedAs === "investor" ? "Investor" : "Your team"}, {formatDate(r.confirmedAt)}
+          </span>
+        ) : (
+          <span className="text-fg-muted">—</span>
+        ),
+    },
+  ];
+  return (
+    <Card
+      title="Bank details"
+      description={
+        dist.bankDetailsRequestedAt
+          ? `Requested ${formatDate(dist.bankDetailsRequestedAt)}. Investors confirm their account for each distribution; nothing is kept on file. New or changed accounts wait 24 hours before they can be paid.`
+          : "Bank details aren't kept on file. Ask investors paid by ACH to confirm their account for this distribution."
+      }
+      actions={
+        open && needed > 0 ? (
+          <Button
+            variant={dist.bankDetailsRequestedAt ? "secondary" : "primary"}
+            loading={sending}
+            onClick={async () => {
+              setSending(true);
+              try {
+                const r = await distributionsApi.requestBankDetails(dist.id);
+                toast.show({
+                  title: r.emails
+                    ? `Emailed ${r.emails} ${r.emails === 1 ? "person" : "people"}`
+                    : "No emails sent",
+                  description: r.emails
+                    ? undefined
+                    : "Everyone who still needs to confirm was already emailed today, or has no email address.",
+                  tone: "success",
+                });
+                onRequested();
+              } catch (err) {
+                if (!(isApiError(err) && err.redirecting))
+                  toast.show({
+                    title: "Couldn't send the request",
+                    description: errorMessage(err),
+                    tone: "danger",
+                  });
+              } finally {
+                setSending(false);
+              }
+            }}
+          >
+            {dist.bankDetailsRequestedAt ? "Send reminder" : "Request bank details"}
+          </Button>
+        ) : null
+      }
+      flush
+    >
+      <div className="px-4 pb-4 sm:px-5 sm:pb-5">
+        <ResponsiveTable
+          caption="Bank details by investor"
+          columns={columns}
+          rows={rows}
+          rowKey={(r) => r.entityId}
+          rowActions={
+            open
+              ? (r) =>
+                  r.state === "needed" || r.state === "confirmed" ? (
+                    <ActionMenu
+                      label={`Bank details for ${r.legalName}`}
+                      items={[
+                        {
+                          id: "enter",
+                          label: r.state === "needed" ? "Enter for the investor" : "Replace",
+                          onSelect: () => onEnter(r),
+                        },
+                      ]}
+                    />
+                  ) : null
+              : undefined
+          }
+        />
+      </div>
+    </Card>
+  );
+}
+
+function EnterBankDialog({
+  dist,
+  row,
+  onClose,
+  onDone,
+}: {
+  dist: Distribution;
+  row: DistributionBankDetails;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const toast = useToast();
+  const [form, setForm] = useState<BankDetailsForm>(EMPTY_BANK_FORM);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  return (
+    <ConfirmDialog
+      open
+      onClose={onClose}
+      title={`Enter bank details for ${row.legalName}`}
+      description="Only enter details the investor gave you directly, and verify them by phone with a number you already have. Every owner and signer is emailed, and a new account waits 24 hours before it can be paid."
+      confirmLabel="Save bank details"
+      validate={() => {
+        const e = validateBankForm(form);
+        setErrors(e);
+        return !Object.keys(e).length;
+      }}
+      onConfirm={async () => {
+        const { usableAfter } = await distributionsApi.enterBankDetails(
+          dist.id,
+          row.entityId,
+          toBankInput(form),
+        );
+        toast.show({
+          title: "Bank details saved",
+          description:
+            new Date(usableAfter).getTime() > Date.now()
+              ? "This account is new for the investor, so it's on hold for 24 hours."
+              : "Same account as the investor's last distribution.",
+          tone: "success",
+        });
+        onDone();
+      }}
+    >
+      <BankDetailsFields value={form} onChange={setForm} errors={errors} />
+    </ConfirmDialog>
+  );
+}
 
 function sumCents(a: string, b: string): string {
   return (BigInt(a) + BigInt(b)).toString();
@@ -214,7 +399,7 @@ function NachaDialog({ dist, onClose }: { dist: Distribution; onClose: () => voi
       open
       onClose={onClose}
       title="Export NACHA file"
-      description="Creates an ACH file for unpaid lines with verified bank accounts. Upload it to your bank, then mark the lines paid."
+      description="Creates an ACH file with one payment per investor whose bank details are confirmed and past the 24-hour hold. Upload it to your bank, then mark the lines paid; that erases the account numbers."
       confirmLabel="Download file"
       validate={() => {
         const e: Record<string, string> = {};
@@ -420,6 +605,12 @@ export function DistributionDetail({ id }: { id: string }) {
 
             <TierBreakdown dist={dist} tiers={plan?.tiers} />
 
+            <BankDetailsSection
+              dist={dist}
+              onEnter={(row) => setDialog({ kind: "bank", row })}
+              onRequested={query.reload}
+            />
+
             <section aria-labelledby="lines-h" className="flex flex-col gap-3">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <h2 id="lines-h" className="text-lg font-semibold">
@@ -467,6 +658,9 @@ export function DistributionDetail({ id }: { id: string }) {
               />
             ) : null}
             {dialog?.kind === "nacha" ? <NachaDialog dist={dist} onClose={close} /> : null}
+            {dialog?.kind === "bank" ? (
+              <EnterBankDialog dist={dist} row={dialog.row} onClose={close} onDone={query.reload} />
+            ) : null}
             <ConfirmDialog
               open={dialog?.kind === "confirm"}
               onClose={close}
