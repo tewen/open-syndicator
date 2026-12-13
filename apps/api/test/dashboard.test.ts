@@ -247,6 +247,12 @@ describe("GET /v1/dashboard", () => {
 
     const staff = await teammate(gp.c, "gp_staff", [mine.id]);
     const d = await staff.ok("GET", "/v1/dashboard");
+    // The full audit log spans every fund, so a fund-scoped member can't read or verify it.
+    for (const url of ["/v1/audit", "/v1/audit/verify"]) {
+      const res = await staff.call("GET", url);
+      expect(res.statusCode).toBe(403);
+      expect(res.json().error.code).toBe("audit_scoped");
+    }
     expect(d.totals).toEqual({
       funds: 1,
       investors: 1,

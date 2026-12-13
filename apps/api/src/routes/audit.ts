@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { mutate, read } from "../lib/context";
+import { HttpError, mutate, read } from "../lib/context";
+import type { Principal } from "../policy/policy";
 
 /** PLT-04: read, verify and export the audit log. */
 
@@ -28,6 +29,21 @@ function csvCell(v: unknown): string {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+/**
+ * The full log spans every fund and holds investor details, so members limited to some funds,
+ * offerings or document categories can't read or export it. They see their funds' activity on
+ * the dashboard instead, which maps each entry to a fund.
+ */
+function requireUnscoped(p: Principal) {
+  const { funds, offerings, docCategories } = p.scopes;
+  if (funds || offerings || docCategories)
+    throw new HttpError(
+      403,
+      "audit_scoped",
+      "The full audit log is only available to members with access to every fund",
+    );
+}
+
 export async function auditRoutes(app: FastifyInstance) {
   const r = app.withTypeProvider<ZodTypeProvider>();
 
@@ -44,7 +60,8 @@ export async function auditRoutes(app: FastifyInstance) {
       },
     },
     async (req) =>
-      read(req, "audit:read", async (tx) => {
+      read(req, "audit:read", async (tx, p) => {
+        requireUnscoped(p);
         const q = req.query;
         const rows = await tx<AuditRow[]>`
           SELECT * FROM audit_log WHERE true
@@ -70,7 +87,8 @@ export async function auditRoutes(app: FastifyInstance) {
 
   /** Walk the chain and confirm each entry's prev_hash equals its predecessor's hash. */
   r.get("/audit/verify", async (req) =>
-    read(req, "audit:read", async (tx) => {
+    read(req, "audit:read", async (tx, p) => {
+      requireUnscoped(p);
       const rows = await tx<{ seq: bigint; prev_hash: Buffer; hash: Buffer }[]>`
         SELECT seq, prev_hash, hash FROM audit_log ORDER BY seq`;
       let prev: Buffer = Buffer.alloc(0);
@@ -88,7 +106,8 @@ export async function auditRoutes(app: FastifyInstance) {
 
   /** CSV export for auditors. Requires step-up and is itself audited. */
   r.get("/audit/export.csv", async (req, reply) => {
-    const csv = await mutate(req, "audit:export", async (tx, _p, audit) => {
+    const csv = await mutate(req, "audit:export", async (tx, p, audit) => {
+      requireUnscoped(p);
       const rows = await tx<AuditRow[]>`SELECT * FROM audit_log ORDER BY seq`;
       const header = [
         "seq",

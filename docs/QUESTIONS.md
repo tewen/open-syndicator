@@ -115,7 +115,7 @@ could continue; answer or override any of them and I'll adjust.
     links, recent activity) and Settings (organization and branding, team, safeguards, ACH bank
     file details). Smaller items still open: unfunded amounts on capital call lines, pagination
     for documents and calls, a tag list for audience pickers, entity name search for K-1
-    assignment, a countersign screen for subscriptions, and fund scoping of `GET /v1/audit`.
+    assignment, and a countersign screen for subscriptions.
 39. ~~Production object storage~~ **Answered:** Cloudflare R2 to start. The S3 client works with
     it as is; README and `.env.example` document the setup (private bucket, scoped token,
     `S3_REGION=auto`, the `exports/` lifecycle rule and CORS for signed uploads).
