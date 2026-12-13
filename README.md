@@ -54,6 +54,11 @@ The password comes from `ADMIN_PASSWORD`, or a random one is printed once.
 Uploads are checked to be PDFs. To also scan them for viruses with ClamAV, run
 `docker compose --profile scan up -d` and set `CLAMAV_HOST=localhost` in `.env`.
 
+### Deploying
+
+To run it for real (Docker images, managed Postgres, R2, SMTP, TLS, first admin, backups), see
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 ### File storage in production
 
 Development stores files on local disk (`.data/objects`). In production, set the `S3_*`

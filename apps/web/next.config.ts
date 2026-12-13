@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
 
+// Read at build time: rewrites are compiled into the build output, so a production image bakes in
+// the API address it was built with (the Dockerfile's API_ORIGIN build argument).
 const apiOrigin = (process.env.API_ORIGIN ?? "http://localhost:4000").replace(/\/+$/, "");
+// The Docker image sets NEXT_OUTPUT=standalone; `next start` (dev, e2e) keeps the default output.
+const standalone = process.env.NEXT_OUTPUT === "standalone";
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -13,6 +18,13 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  ...(standalone
+    ? {
+        output: "standalone" as const,
+        // Trace from the monorepo root so pnpm's hoisted node_modules are copied into the output.
+        outputFileTracingRoot: fileURLToPath(new URL("../..", import.meta.url)),
+      }
+    : {}),
   experimental: {
     // Uploads to the dev disk store go through the /api proxy; K-1 ZIPs can exceed the 10MB default.
     proxyClientMaxBodySize: "60mb",

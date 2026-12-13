@@ -36,7 +36,7 @@ import {
   createObjectStore,
 } from "./integrations/storage";
 import { devStorageRoutes } from "./routes/devStorage";
-import { type BankVault, DevBankVault } from "./integrations/bankVault";
+import { type BankVault, DevBankVault, UnconfiguredBankVault } from "./integrations/bankVault";
 import { settingsRoutes } from "./routes/settings";
 import { createScanner } from "./integrations/scanner";
 
@@ -44,7 +44,7 @@ export interface AppDeps {
   sql: Sql;
   config: Config;
   logger?: boolean;
-  /** Bank-token vault. Defaults to the dev vault outside production. */
+  /** Bank-token vault. Defaults to the dev vault outside production, and to none in production. */
   vault?: BankVault;
   /** Object storage. Defaults to S3 from config, or in-memory when S3 isn't configured (dev/test only). */
   store?: ObjectStore;
@@ -133,7 +133,9 @@ export async function buildApp({
   await app.register(raiseRoutes, { prefix: "/v1" });
   await app.register(subscriptionRoutes, { prefix: "/v1" });
   await app.register(capitalCallRoutes, { prefix: "/v1" });
-  await app.register(distributionRoutes, { prefix: "/v1", vault: vault ?? new DevBankVault() });
+  const bankVault =
+    vault ?? (process.env.NODE_ENV === "production" ? new UnconfiguredBankVault() : new DevBankVault());
+  await app.register(distributionRoutes, { prefix: "/v1", vault: bankVault });
   await app.register(portalRoutes, { prefix: "/v1" });
   await app.register(importRoutes, { prefix: "/v1" });
   await app.register(communicationRoutes, { prefix: "/v1" });

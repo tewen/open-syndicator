@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { HttpError } from "../lib/context";
+
 /**
  * Bank account tokenization (spec §6.1 item 5): we store only a provider token and last4. The full
  * account number is fetched from the provider's vault at export time and never persisted
@@ -28,5 +30,21 @@ export class DevBankVault implements BankVault {
   async revealAccountNumber(token: string): Promise<string> {
     if (!token.startsWith("devtok_")) throw new Error("Unknown dev token");
     return Buffer.from(token.slice(7), "base64url").toString();
+  }
+}
+
+/**
+ * Production default until a real provider is wired in (Phase 2): the API starts, and only the NACHA
+ * export, the one caller that needs a full account number, fails with a clear error.
+ */
+export class UnconfiguredBankVault implements BankVault {
+  readonly provider = "none";
+
+  async revealAccountNumber(): Promise<string> {
+    throw new HttpError(
+      501,
+      "bank_vault_unconfigured",
+      "No bank account vault is configured, so NACHA files cannot be generated in this deployment",
+    );
   }
 }
