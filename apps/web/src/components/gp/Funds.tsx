@@ -31,7 +31,7 @@ const fundColumns: Column<Fund>[] = [
   { id: "name", header: "Name", primary: true, cell: (f) => f.name },
   { id: "structure", header: "Structure", cell: (f) => STRUCTURE_LABEL[f.structure] ?? f.structure },
   { id: "currency", header: "Currency", cell: (f) => f.currency, hideOnMobile: true },
-  { id: "close", header: "Close date", cell: (f) => formatDate(f.close_date) },
+  { id: "close", header: "Close date", cell: (f) => formatDate(f.closeDate) },
 ];
 
 function NewFundDialog({ onClose }: { onClose: () => void }) {

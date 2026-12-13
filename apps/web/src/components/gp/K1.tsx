@@ -151,7 +151,7 @@ function ReviewItem({
   editable: boolean;
 }) {
   const candidates = [...(item.candidates ?? [])].sort((a, b) => b.confidence - a.confidence);
-  const [choice, setChoice] = useState(item.entity_id ?? candidates[0]?.entityId ?? "");
+  const [choice, setChoice] = useState(item.entityId ?? candidates[0]?.entityId ?? "");
   const [busy, setBusy] = useState<"assign" | "skip" | null>(null);
   const [error, setError] = useState<string>();
   const run = async (kind: "assign" | "skip") => {
@@ -180,15 +180,15 @@ function ReviewItem({
     <li className="rounded-xl border border-border bg-surface p-4 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 font-mono text-sm break-all">{item.filename}</p>
-        <StatusFor status={item.match_status} />
+        <StatusFor status={item.matchStatus} />
       </div>
-      {item.legal_name ? <p className="mt-1 text-sm text-fg-muted">Assigned to {item.legal_name}</p> : null}
-      {item.match_status === "rejected" ? (
+      {item.legalName ? <p className="mt-1 text-sm text-fg-muted">Assigned to {item.legalName}</p> : null}
+      {item.matchStatus === "rejected" ? (
         <p className="mt-1 text-sm text-danger">
           This file failed the malware scan. It wasn&apos;t stored and can&apos;t be assigned.
         </p>
       ) : null}
-      {editable && item.match_status !== "rejected" ? (
+      {editable && item.matchStatus !== "rejected" ? (
         <div className="mt-3 flex flex-col gap-3 md:flex-row md:items-end">
           <Select
             label={`Investing entity for ${item.filename}`}
@@ -221,7 +221,7 @@ function ReviewItem({
 export function K1Review({ id }: { id: string }) {
   const toast = useToast();
   const batch = useQuery((s) => k1Api.get(id, s), [id]);
-  const fundId = batch.data?.batch.fund_id;
+  const fundId = batch.data?.batch.fundId;
   const cap = useQuery(fundId ? (s) => fundsApi.capTable(fundId, s) : null, [fundId]);
   const [publishing, setPublishing] = useState(false);
   const status = batch.data?.batch.status;
@@ -280,7 +280,7 @@ export function K1Review({ id }: { id: string }) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
-            {meta.form_type === "k1" ? "K-1" : meta.form_type.toUpperCase()} batch for {meta.tax_year}
+            {meta.formType === "k1" ? "K-1" : meta.formType.toUpperCase()} batch for {meta.taxYear}
           </h1>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-fg-muted">
             <StatusFor status={meta.status} />
@@ -303,16 +303,16 @@ export function K1Review({ id }: { id: string }) {
         <Card>
           <p role="status" className="font-medium">
             Matching files…{" "}
-            {meta.progress_total ? (
+            {meta.progressTotal ? (
               <span className="num">
-                {meta.progress_done ?? 0} of {meta.progress_total}
+                {meta.progressDone ?? 0} of {meta.progressTotal}
               </span>
             ) : null}
           </p>
           <progress
             className="mt-3 h-2 w-full accent-[var(--os-brand)]"
-            max={meta.progress_total ?? 1}
-            value={meta.progress_done ?? 0}
+            max={meta.progressTotal ?? 1}
+            value={meta.progressDone ?? 0}
             aria-label="Matching progress"
           />
           <p className="mt-2 text-sm text-fg-muted">This page updates automatically.</p>
@@ -330,7 +330,7 @@ export function K1Review({ id }: { id: string }) {
               sublabel={needsReview.length ? "Resolve or skip" : "All resolved"}
             />
             <StatTile label="Skipped" value={String(b.skipped.length)} />
-            <StatTile label="Published" value={String(b.matched.filter((m) => m.document_id).length)} />
+            <StatTile label="Published" value={String(b.matched.filter((m) => m.documentId).length)} />
           </div>
           <Tabs
             label="Batch items"
@@ -362,7 +362,7 @@ export function K1Review({ id }: { id: string }) {
         open={publishing}
         onClose={() => setPublishing(false)}
         title="Publish matched forms"
-        description={`${b.matched.filter((m) => !m.document_id).length} forms will be published to investors and their owners notified. ${needsReview.length ? `${needsReview.length} unresolved files will be left out.` : ""} A corrected form replaces the earlier one for the same year.`}
+        description={`${b.matched.filter((m) => !m.documentId).length} forms will be published to investors and their owners notified. ${needsReview.length ? `${needsReview.length} unresolved files will be left out.` : ""} A corrected form replaces the earlier one for the same year.`}
         confirmLabel="Publish"
         onConfirm={async () => {
           const r = await k1Api.publish(id);

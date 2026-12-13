@@ -13,6 +13,7 @@ import type { FieldCipher } from "../crypto/fieldEncryption";
 import { type MalwareScanner, type ObjectStore, PdfOnlyScanner } from "../integrations/storage";
 import { canAccessFund, canSeeDocCategory, type Principal } from "../policy/policy";
 import { lpEntityIds } from "./raise";
+import { camelRow, camelRows } from "../lib/case";
 
 /** DOC-01 document vault and DOC-02 bulk K-1 upload with auto-matching. */
 
@@ -483,11 +484,11 @@ export async function documentRoutes(app: FastifyInstance, deps: DocumentDeps) {
       }
       const group = (s: string[]) => items.filter((i) => s.includes(i.match_status as string));
       return {
-        batch: b,
-        matched: group(["matched", "resolved"]),
-        ambiguous: group(["ambiguous"]),
-        unmatched: group(["unmatched"]),
-        skipped: group(["skipped", "rejected"]),
+        batch: camelRow(b),
+        matched: camelRows(group(["matched", "resolved"])),
+        ambiguous: camelRows(group(["ambiguous"])),
+        unmatched: camelRows(group(["unmatched"])),
+        skipped: camelRows(group(["skipped", "rejected"])),
       };
     }),
   );

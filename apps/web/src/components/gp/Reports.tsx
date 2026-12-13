@@ -60,13 +60,13 @@ const jobColumns = (download: (j: ReportJob) => void, busyId: string | null): Co
     primary: true,
     cell: (j) => `${KINDS[j.kind]?.label ?? j.kind} (${j.format.toUpperCase()})`,
   },
-  { id: "requested", header: "Requested", cell: (j) => formatDateTime(j.created_at) },
+  { id: "requested", header: "Requested", cell: (j) => formatDateTime(j.createdAt) },
   { id: "status", header: "Status", cell: (j) => <StatusFor status={j.status} /> },
   {
     id: "rows",
     header: "Rows",
     numeric: true,
-    cell: (j) => (j.row_count === null ? "—" : j.row_count.toLocaleString("en-US")),
+    cell: (j) => (j.rowCount === null ? "—" : j.rowCount.toLocaleString("en-US")),
     hideOnMobile: true,
   },
   {
@@ -78,7 +78,7 @@ const jobColumns = (download: (j: ReportJob) => void, busyId: string | null): Co
           variant="secondary"
           onClick={() => download(j)}
           loading={busyId === j.id}
-          aria-label={`Download ${KINDS[j.kind]?.label ?? j.kind} report from ${formatDateTime(j.created_at)}`}
+          aria-label={`Download ${KINDS[j.kind]?.label ?? j.kind} report from ${formatDateTime(j.createdAt)}`}
         >
           Download
         </Button>

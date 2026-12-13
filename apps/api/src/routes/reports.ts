@@ -16,6 +16,7 @@ import {
 import type { FieldCipher } from "../crypto/fieldEncryption";
 import type { ObjectStore } from "../integrations/storage";
 import { can, canAccessFund } from "../policy/policy";
+import { camelRows } from "../lib/case";
 
 /** RPT-01: CSV/XLSX exports and the CPA tax package. Large exports become background jobs. */
 
@@ -100,9 +101,10 @@ export async function reportRoutes(app: FastifyInstance, deps: { store: ObjectSt
 
   r.get("/reports/jobs", async (req) =>
     read(req, "report:export", async (tx, p) => ({
-      items:
+      items: camelRows(
         await tx`SELECT id, kind, format, status, row_count, error, created_at, finished_at, expires_at FROM report_jobs
                       WHERE requested_by = ${p.userId} ORDER BY created_at DESC LIMIT 50`,
+      ),
     })),
   );
 

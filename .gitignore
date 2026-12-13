@@ -15,3 +15,6 @@ PROJECT_PLAN.pdf
 
 # Local dev object storage
 .data/
+
+# Local Claude Code state and agent worktrees
+.claude/

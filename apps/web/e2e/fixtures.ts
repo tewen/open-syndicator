@@ -31,16 +31,16 @@ const funds = [
     name: "Riverside Apartments LLC",
     structure: "syndication",
     currency: "USD",
-    close_date: "2025-06-30",
-    created_at: "2025-01-02T10:00:00Z",
+    closeDate: "2025-06-30",
+    createdAt: "2025-01-02T10:00:00Z",
   },
   {
     id: ID.fund2,
     name: "Harbor Industrial Fund I",
     structure: "fund",
     currency: "USD",
-    close_date: null,
-    created_at: "2025-02-02T10:00:00Z",
+    closeDate: null,
+    createdAt: "2025-02-02T10:00:00Z",
   },
 ];
 
@@ -145,8 +145,8 @@ const plan = {
     },
     { id: "split", type: "split", classes: [ID.classA, ID.classB], gpShare: "0.3" },
   ],
-  used_at: "2026-06-30T12:00:00Z",
-  created_at: "2026-01-10T12:00:00Z",
+  usedAt: "2026-06-30T12:00:00Z",
+  createdAt: "2026-01-10T12:00:00Z",
 };
 
 const dist = {
@@ -264,29 +264,29 @@ const documents = [
 const k1Item = (id: string, filename: string, status: string, extra: Record<string, unknown> = {}) => ({
   id,
   filename,
-  match_status: status,
-  entity_id: null,
-  legal_name: null,
+  matchStatus: status,
+  entityId: null,
+  legalName: null,
   candidates: null,
-  document_id: null,
+  documentId: null,
   ...extra,
 });
 
 const k1 = {
   batch: {
     id: ID.k1,
-    fund_id: ID.fund,
-    tax_year: 2025,
-    form_type: "k1",
+    fundId: ID.fund,
+    taxYear: 2025,
+    formType: "k1",
     status: "review",
-    progress_done: 3,
-    progress_total: 3,
+    progressDone: 3,
+    progressTotal: 3,
     error: null,
   },
   matched: [
     k1Item("k-1", "morgan-family-trust.pdf", "matched", {
-      entity_id: ID.entity1,
-      legal_name: "Morgan Family Trust",
+      entityId: ID.entity1,
+      legalName: "Morgan Family Trust",
     }),
   ],
   ambiguous: [
@@ -432,7 +432,7 @@ export async function mockApi(
           {
             id: ID.batch,
             kind: "contacts",
-            dry_run: false,
+            dryRun: false,
             status: "committed",
             summary: {
               rows: 12,
@@ -441,8 +441,8 @@ export async function mockApi(
               errors: [],
               warnings: [],
             },
-            rolled_back_at: null,
-            created_at: "2026-11-02T15:00:00Z",
+            rolledBackAt: null,
+            createdAt: "2026-11-02T15:00:00Z",
           },
         ],
       });
@@ -467,11 +467,11 @@ export async function mockApi(
             kind: "investor_list",
             format: "xlsx",
             status: "done",
-            row_count: 6200,
+            rowCount: 6200,
             error: null,
-            created_at: "2026-12-01T09:00:00Z",
-            finished_at: "2026-12-01T09:01:00Z",
-            expires_at: "2026-12-08T09:01:00Z",
+            createdAt: "2026-12-01T09:00:00Z",
+            finishedAt: "2026-12-01T09:01:00Z",
+            expiresAt: "2026-12-08T09:01:00Z",
           },
         ],
       });
@@ -486,15 +486,15 @@ export async function mockApi(
           c!.status === "sent"
             ? [
                 {
-                  contact_id: "c1",
-                  first_name: "Dana",
-                  last_name: "Lee",
+                  contactId: "c1",
+                  firstName: "Dana",
+                  lastName: "Lee",
                   email: "dana@example.com",
-                  delivered_at: "2026-10-05T14:01:00Z",
-                  opened_at: "2026-10-05T15:00:00Z",
-                  open_count: 2,
-                  clicked_at: null,
-                  click_count: 0,
+                  deliveredAt: "2026-10-05T14:01:00Z",
+                  openedAt: "2026-10-05T15:00:00Z",
+                  openCount: 2,
+                  clickedAt: null,
+                  clickCount: 0,
                 },
               ]
             : [],
@@ -511,12 +511,12 @@ export async function mockApi(
         stats: offering.stats,
         pipeline: [
           {
-            contact_id: "c1",
-            first_name: "Dana",
-            last_name: "Lee",
+            contactId: "c1",
+            firstName: "Dana",
+            lastName: "Lee",
             email: "dana@example.com",
             stage: "approved",
-            approved_at: "2026-11-01T10:00:00Z",
+            approvedAt: "2026-11-01T10:00:00Z",
           },
         ],
       });

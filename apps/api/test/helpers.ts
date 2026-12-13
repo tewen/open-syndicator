@@ -45,6 +45,28 @@ export async function buildTestApp(): Promise<TestEnv> {
 
 export type Client = ReturnType<typeof client>;
 
+/** Objects keyed by data rather than API field names (DB columns in audit diffs, CSV fields). */
+const DATA_KEYED = new Set(["diffs", "fields"]);
+
+/** API responses are camelCase; list any snake_case keys in a JSON body. */
+export function snakeKeys(body: string): string[] {
+  const bad: string[] = [];
+  const walk = (v: unknown, path: string) => {
+    if (Array.isArray(v)) v.forEach((x) => walk(x, `${path}[]`));
+    else if (v && typeof v === "object")
+      for (const [k, x] of Object.entries(v)) {
+        if (/_[a-z0-9]/.test(k)) bad.push(`${path}.${k}`);
+        if (!DATA_KEYED.has(k)) walk(x, `${path}.${k}`);
+      }
+  };
+  try {
+    walk(JSON.parse(body), "");
+  } catch {
+    return [];
+  }
+  return [...new Set(bad)];
+}
+
 /** A cookie jar around app.inject. */
 export function client(app: FastifyInstance) {
   let cookie = "";
@@ -55,6 +77,10 @@ export function client(app: FastifyInstance) {
       headers: cookie ? { cookie } : {},
       ...(body !== undefined ? { payload: body as object } : {}),
     });
+    if (res.headers["content-type"]?.toString().includes("json")) {
+      const bad = snakeKeys(res.body);
+      expect(bad, `${method} ${url} returned snake_case keys`).toEqual([]);
+    }
     const set = res.cookies.find((c) => c.name === "os_session");
     if (set) cookie = set.value ? `os_session=${set.value}` : "";
     return res;

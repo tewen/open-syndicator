@@ -16,6 +16,7 @@ import { appendLedger, loadLedgers } from "../domain/ledger";
 import { canAccessFund, type Principal } from "../policy/policy";
 import type { BankVault } from "../integrations/bankVault";
 import { type NachaSettings, nachaSettingsSchema } from "./settings";
+import { camelRows } from "../lib/case";
 
 /** DIST-01 waterfall plans, DIST-02 distribution runs, DIST-03 payments and exports. */
 
@@ -169,7 +170,7 @@ export async function distributionRoutes(app: FastifyInstance, opts: { vault: Ba
         const rows =
           await tx`SELECT id, version, name, tiers_json AS tiers, used_at, created_at FROM waterfall_plans
                             WHERE fund_id = ${req.params.fundId} ORDER BY version DESC`;
-        return { items: rows };
+        return { items: camelRows(rows) };
       }),
   );
 

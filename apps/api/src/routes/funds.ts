@@ -5,6 +5,7 @@ import { z } from "zod";
 import { D, computeOwnership, displayPct, storePct, sum } from "@os/finance";
 import { mutate, notFound, read } from "../lib/context";
 import { canAccessFund } from "../policy/policy";
+import { camelRow, camelRows } from "../lib/case";
 
 /** Funds, equity classes and the cap table (CAP-01). */
 
@@ -18,7 +19,7 @@ export async function fundRoutes(app: FastifyInstance) {
     read(req, "fund:read", async (tx, p) => {
       const rows =
         await tx`SELECT id, name, structure, currency, close_date, created_at FROM funds ORDER BY created_at`;
-      return { items: rows.filter((f) => canAccessFund(p, f.id as string)) };
+      return { items: camelRows(rows.filter((f) => canAccessFund(p, f.id as string))) };
     }),
   );
 
@@ -48,7 +49,7 @@ export async function fundRoutes(app: FastifyInstance) {
         await audit({ action: "create", objectType: "fund", objectId: f!.id as string, diffs: cols });
         return f;
       });
-      return reply.status(201).send({ fund });
+      return reply.status(201).send({ fund: camelRow(fund!) });
     },
   );
 
@@ -85,7 +86,7 @@ export async function fundRoutes(app: FastifyInstance) {
         await audit({ action: "create", objectType: "equity_class", objectId: c!.id as string, diffs: cols });
         return c;
       });
-      return reply.status(201).send({ class: cls });
+      return reply.status(201).send({ class: camelRow(cls!) });
     },
   );
 

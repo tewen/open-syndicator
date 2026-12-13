@@ -401,12 +401,12 @@ function History({ version }: { version: number }) {
   const history = useQuery((s) => importsApi.history(s), [version]);
   const [rollingBack, setRollingBack] = useState<ImportBatch | null>(null);
   const columns: Column<ImportBatch>[] = [
-    { id: "date", header: "Imported", primary: true, cell: (b) => formatDateTime(b.created_at) },
+    { id: "date", header: "Imported", primary: true, cell: (b) => formatDateTime(b.createdAt) },
     { id: "kind", header: "Type", cell: (b) => KIND_INFO[b.kind]?.label ?? b.kind },
     {
       id: "status",
       header: "Status",
-      cell: (b) => <StatusFor status={b.rolled_back_at ? "rolled_back" : b.status} />,
+      cell: (b) => <StatusFor status={b.rolledBackAt ? "rolled_back" : b.status} />,
     },
     {
       id: "rows",
@@ -422,7 +422,7 @@ function History({ version }: { version: number }) {
       </h2>
       <QueryView query={history} what="Import history">
         {(d) => {
-          const rows = d.items.filter((b) => !b.dry_run);
+          const rows = d.items.filter((b) => !b.dryRun);
           return (
             <ResponsiveTable
               caption="Import history"
@@ -430,11 +430,11 @@ function History({ version }: { version: number }) {
               rows={rows}
               rowKey={(b) => b.id}
               rowActions={(b) =>
-                b.status === "committed" && !b.rolled_back_at ? (
+                b.status === "committed" && !b.rolledBackAt ? (
                   <Button
                     variant="secondary"
                     onClick={() => setRollingBack(b)}
-                    aria-label={`Roll back import from ${formatDateTime(b.created_at)}`}
+                    aria-label={`Roll back import from ${formatDateTime(b.createdAt)}`}
                   >
                     Roll back
                   </Button>

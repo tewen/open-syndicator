@@ -83,7 +83,7 @@ describe("investor updates", () => {
     expect(unknown.headers.location).toBe("http://localhost:3000/portal");
 
     const detail = await gp.c.ok("GET", `/v1/communications/${communication.id}`);
-    expect(detail.recipients.filter((r: { click_count: number }) => r.click_count === 1)).toHaveLength(1);
+    expect(detail.recipients.filter((r: { clickCount: number }) => r.clickCount === 1)).toHaveLength(1);
     const list = await gp.c.ok("GET", "/v1/communications");
     expect(list.items[0].stats).toEqual({ recipients: 2, opened: 1, clicked: 1 });
 

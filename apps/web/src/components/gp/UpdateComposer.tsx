@@ -389,16 +389,16 @@ const recipientColumns: Column<CommunicationRecipient>[] = [
     id: "name",
     header: "Recipient",
     primary: true,
-    cell: (r) => `${r.first_name} ${r.last_name}`.trim() || r.email,
+    cell: (r) => `${r.firstName} ${r.lastName}`.trim() || r.email,
   },
   { id: "email", header: "Email", cell: (r) => r.email, hideOnMobile: true },
   {
     id: "delivered",
     header: "Delivered",
-    cell: (r) => (r.delivered_at ? formatDateTime(r.delivered_at) : "—"),
+    cell: (r) => (r.deliveredAt ? formatDateTime(r.deliveredAt) : "—"),
   },
-  { id: "opened", header: "Opens", numeric: true, cell: (r) => r.open_count },
-  { id: "clicked", header: "Clicks", numeric: true, cell: (r) => r.click_count, hideOnMobile: true },
+  { id: "opened", header: "Opens", numeric: true, cell: (r) => r.openCount },
+  { id: "clicked", header: "Clicks", numeric: true, cell: (r) => r.clickCount, hideOnMobile: true },
 ];
 
 function SentView({
@@ -413,8 +413,8 @@ function SentView({
   const toast = useToast();
   const [cancelling, setCancelling] = useState(false);
   const total = c.stats?.recipients ?? recipients.length;
-  const opened = c.stats?.opened ?? recipients.filter((r) => r.opened_at).length;
-  const clicked = c.stats?.clicked ?? recipients.filter((r) => r.clicked_at).length;
+  const opened = c.stats?.opened ?? recipients.filter((r) => r.openedAt).length;
+  const clicked = c.stats?.clicked ?? recipients.filter((r) => r.clickedAt).length;
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -456,7 +456,7 @@ function SentView({
           captionVisible
           columns={recipientColumns}
           rows={recipients}
-          rowKey={(r) => r.contact_id}
+          rowKey={(r) => r.contactId}
         />
       ) : null}
       <ConfirmDialog

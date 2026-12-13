@@ -141,7 +141,7 @@ describe("reports", () => {
 
     await processReportJob({ sql: env.sql, store: env.store, cipher: env.config.cipher }, gp.orgId, job.id);
     const jobs = await gp.c.ok("GET", "/v1/reports/jobs");
-    expect(jobs.items[0]).toMatchObject({ id: job.id, status: "done", row_count: 5001 });
+    expect(jobs.items[0]).toMatchObject({ id: job.id, status: "done", rowCount: 5001 });
     const dl = await gp.c.ok("POST", `/v1/reports/jobs/${job.id}/download`);
     expect(dl.url).toMatch(/expires=300/);
     const key = new URL(dl.url.replace("memory://get/", "http://x/")).pathname.slice(1).split("?")[0]!;

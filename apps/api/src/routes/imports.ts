@@ -10,6 +10,7 @@ import { parseCsv, toRecords } from "../lib/csv";
 import { isValidTaxId, last4 } from "../crypto/fieldEncryption";
 import { unitsFor } from "../domain/subscription";
 import type { Principal } from "../policy/policy";
+import { camelRows } from "../lib/case";
 
 /**
  * DATA-01 CSV import. Every import can be dry-run first; a commit is all-or-nothing (any row error
@@ -520,9 +521,10 @@ export async function importRoutes(app: FastifyInstance) {
 
   r.get("/imports", async (req) =>
     read(req, "import:run", async (tx) => ({
-      items:
+      items: camelRows(
         await tx`SELECT id, kind, dry_run, status, summary_json - 'changes' AS summary, rolled_back_at, created_at FROM import_batches
                       ORDER BY created_at DESC LIMIT 100`,
+      ),
     })),
   );
 

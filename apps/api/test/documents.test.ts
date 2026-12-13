@@ -66,7 +66,7 @@ describe("K-1 bulk upload", () => {
     await gp.c.ok("POST", `/v1/k1-batches/${batchId}/process?inline=true`);
     const review = await gp.c.ok("GET", `/v1/k1-batches/${batchId}`);
     const rejected = review.skipped.find((i: { filename: string }) => i.filename === "disguised.pdf");
-    expect(rejected).toMatchObject({ match_status: "rejected" });
+    expect(rejected).toMatchObject({ matchStatus: "rejected" });
     const res = await gp.c.call("POST", `/v1/k1-batches/${batchId}/items/${rejected.id}/resolve`, {
       entityId: null,
     });

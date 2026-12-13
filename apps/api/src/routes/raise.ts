@@ -8,6 +8,7 @@ import { hashToken } from "../auth/sessions";
 import { badRequest, conflict, mutate, notFound, read } from "../lib/context";
 import { diff } from "../lib/audit";
 import { canAccessOffering, type Principal } from "../policy/policy";
+import { camelRows } from "../lib/case";
 
 /** RAISE-01 deal rooms, RAISE-02 soft commitments, CRM-02 invitations. */
 
@@ -178,7 +179,7 @@ export async function raiseRoutes(app: FastifyInstance) {
       return {
         offering: offeringOut(o, { includeFunding: true }),
         stats: await offeringStats(tx, o.id),
-        pipeline,
+        pipeline: camelRows(pipeline),
       };
     }),
   );
@@ -294,7 +295,7 @@ export async function raiseRoutes(app: FastifyInstance) {
         FROM commitments k JOIN contacts c ON c.id = k.contact_id
         LEFT JOIN subscriptions s ON s.commitment_id = k.id
         WHERE k.offering_id = ${req.params.id} ORDER BY k.created_at`;
-      return { items: rows };
+      return { items: camelRows(rows) };
     }),
   );
 

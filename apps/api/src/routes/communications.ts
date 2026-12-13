@@ -4,6 +4,7 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { Tx } from "@os/db";
 import { badRequest, conflict, mutate, notFound, read } from "../lib/context";
+import { camelRows } from "../lib/case";
 
 /** COMM-01 investor updates: audience, scheduled send, CC/BCC, open/click tracking, unsubscribe. */
 
@@ -156,7 +157,7 @@ export async function communicationRoutes(app: FastifyInstance) {
       const recipients = await tx`
         SELECT r.contact_id, ct.first_name, ct.last_name, ct.email, r.delivered_at, r.opened_at, r.open_count, r.clicked_at, r.click_count
         FROM communication_recipients r JOIN contacts ct ON ct.id = r.contact_id WHERE r.communication_id = ${c.id} ORDER BY ct.last_name, ct.first_name`;
-      return { communication: commOut(c), recipients };
+      return { communication: commOut(c), recipients: camelRows(recipients) };
     }),
   );
 

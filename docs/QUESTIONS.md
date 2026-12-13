@@ -107,10 +107,10 @@ could continue; answer or override any of them and I'll adjust.
 
 ## Known gaps (not blocking; my planned next steps unless you redirect)
 
-37. **API naming consistency.** Several responses still return snake_case fields (funds list,
-    waterfall plans, K-1 batch detail, import history, update recipients, offering pipeline,
-    report jobs) while the rest are camelCase. The web client handles both. Plan: normalize to
-    camelCase in one pass across the API and the web client together.
+37. ~~API naming consistency~~ **Done:** every response is camelCase. Routes that return
+    database rows pass them through `camelRow`/`camelRows` (`apps/api/src/lib/case.ts`), and the
+    API test client fails any response with a snake_case key, except objects keyed by data
+    (audit `diffs`, import change `fields`).
 38. **Still to build:** the GP dashboard (`/app` shows placeholder tiles) and Settings, which will
     hold members and roles, dual control, document review, NACHA originator settings and
     branding. Smaller items: unfunded amounts on capital call lines, pagination for documents and

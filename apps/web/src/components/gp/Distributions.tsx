@@ -185,7 +185,7 @@ function ForFund({ fund }: { fund: Fund }) {
                       headingLevel={3}
                       title={p.name}
                       description={`Version ${p.version} · ${p.tiers.length} tiers`}
-                      actions={p.used_at ? <Badge>Used</Badge> : <Badge tone="info">Not used yet</Badge>}
+                      actions={p.usedAt ? <Badge>Used</Badge> : <Badge tone="info">Not used yet</Badge>}
                     >
                       <ol className="list-decimal pl-5 text-sm text-fg-muted">
                         {p.tiers.map((t) => (

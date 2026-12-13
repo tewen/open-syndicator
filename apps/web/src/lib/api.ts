@@ -329,14 +329,13 @@ export type DecimalString = string;
 
 // Funds and cap table
 export type FundStructure = "syndication" | "fund" | "spv" | "fund_of_funds";
-/** NOTE: the API returns this list in snake_case (close_date, created_at). */
 export interface Fund {
   id: string;
   name: string;
   structure: FundStructure;
   currency: string;
-  close_date: IsoDate | null;
-  created_at: IsoDateTime;
+  closeDate: IsoDate | null;
+  createdAt: IsoDateTime;
 }
 export interface CreateFundRequest {
   name: string;
@@ -442,14 +441,13 @@ export interface WaterfallTier {
   capCents?: Cents;
   classSplit?: Record<string, DecimalString>;
 }
-/** NOTE: the API returns plans in snake_case (used_at, created_at). */
 export interface WaterfallPlan {
   id: string;
   version: number;
   name: string;
   tiers: WaterfallTier[];
-  used_at: IsoDateTime | null;
-  created_at: IsoDateTime;
+  usedAt: IsoDateTime | null;
+  createdAt: IsoDateTime;
 }
 export type DistributionStatus =
   "draft" | "confirmed" | "authorized" | "sending" | "partially_failed" | "completed" | "cancelled";
@@ -553,7 +551,7 @@ export interface LpDocumentsResponse {
   taxCenter: Record<string, DocumentItem[]>;
 }
 
-// K-1 batches. NOTE: GET /k1-batches/:id returns raw snake_case rows.
+// K-1 batches
 export type K1FormType = "k1" | "1099" | "t5013";
 export interface K1Candidate {
   entityId: string;
@@ -563,23 +561,23 @@ export interface K1Candidate {
 export interface K1BatchItem {
   id: string;
   filename: string;
-  match_status: "matched" | "resolved" | "ambiguous" | "unmatched" | "skipped" | "rejected";
-  entity_id: string | null;
-  legal_name: string | null;
+  matchStatus: "matched" | "resolved" | "ambiguous" | "unmatched" | "skipped" | "rejected";
+  entityId: string | null;
+  legalName: string | null;
   candidates: K1Candidate[] | null;
-  document_id: string | null;
+  documentId: string | null;
 }
 export interface K1Batch {
   batch: {
     id: string;
-    fund_id: string;
-    tax_year: number;
-    form_type: K1FormType;
+    fundId: string;
+    taxYear: number;
+    formType: K1FormType;
     status: "awaiting_upload" | "queued" | "processing" | "review" | "published" | "failed";
-    progress_done: number | null;
-    progress_total: number | null;
+    progressDone: number | null;
+    progressTotal: number | null;
     error: string | null;
-    created_at: IsoDateTime;
+    createdAt: IsoDateTime;
   };
   matched: K1BatchItem[];
   ambiguous: K1BatchItem[];
@@ -669,15 +667,14 @@ export interface ImportRequest {
   /** Contacts only: change existing contacts (matched by email) to match the file. */
   updateExisting?: boolean;
 }
-/** NOTE: snake_case from the API. */
 export interface ImportBatch {
   id: string;
   kind: ImportKind;
-  dry_run: boolean;
+  dryRun: boolean;
   status: string;
   summary: Omit<ImportPlan, "batchId" | "status"> | null;
-  rolled_back_at: IsoDateTime | null;
-  created_at: IsoDateTime;
+  rolledBackAt: IsoDateTime | null;
+  createdAt: IsoDateTime;
 }
 
 // Communications
@@ -704,17 +701,16 @@ export interface Communication extends Required<CommunicationInput> {
   createdAt: IsoDateTime;
   stats?: { recipients: number; opened: number; clicked: number };
 }
-/** NOTE: snake_case from the API. */
 export interface CommunicationRecipient {
-  contact_id: string;
-  first_name: string;
-  last_name: string;
+  contactId: string;
+  firstName: string;
+  lastName: string;
   email: string;
-  delivered_at: IsoDateTime | null;
-  opened_at: IsoDateTime | null;
-  open_count: number;
-  clicked_at: IsoDateTime | null;
-  click_count: number;
+  deliveredAt: IsoDateTime | null;
+  openedAt: IsoDateTime | null;
+  openCount: number;
+  clickedAt: IsoDateTime | null;
+  clickCount: number;
 }
 export interface LpUpdateSummary {
   id: string;
@@ -763,14 +759,13 @@ export interface OfferingInput {
   targetRaiseCents?: Cents | null;
   softCommitLimitCents?: Cents | null;
 }
-/** NOTE: snake_case from the API. */
 export interface OfferingPipelineRow {
-  contact_id: string;
-  first_name: string;
-  last_name: string;
+  contactId: string;
+  firstName: string;
+  lastName: string;
   email: string | null;
   stage: "lead" | "approved" | "declined";
-  approved_at: IsoDateTime | null;
+  approvedAt: IsoDateTime | null;
 }
 
 // LP portal
@@ -1057,17 +1052,16 @@ export interface ReportRequest {
   taxYear?: number;
   includeTaxIds?: boolean;
 }
-/** NOTE: snake_case from the API. */
 export interface ReportJob {
   id: string;
   kind: ReportKind;
   format: "csv" | "xlsx";
   status: "queued" | "running" | "done" | "failed" | "expired" | string;
-  row_count: number | null;
+  rowCount: number | null;
   error: string | null;
-  created_at: IsoDateTime;
-  finished_at: IsoDateTime | null;
-  expires_at: IsoDateTime | null;
+  createdAt: IsoDateTime;
+  finishedAt: IsoDateTime | null;
+  expiresAt: IsoDateTime | null;
 }
 export type ReportResult =
   | { kind: "file"; file: DownloadedFile; rows: number | null }

@@ -276,10 +276,10 @@ export function OfferingForm({ existing }: { existing?: Offering }) {
 }
 
 const pipelineColumns: Column<OfferingPipelineRow>[] = [
-  { id: "name", header: "Contact", primary: true, cell: (r) => `${r.first_name} ${r.last_name}`.trim() },
+  { id: "name", header: "Contact", primary: true, cell: (r) => `${r.firstName} ${r.lastName}`.trim() },
   { id: "email", header: "Email", cell: (r) => r.email ?? "—", hideOnMobile: true },
   { id: "stage", header: "Stage", cell: (r) => humanize(r.stage) },
-  { id: "approved", header: "Approved", cell: (r) => formatDateTime(r.approved_at), hideOnMobile: true },
+  { id: "approved", header: "Approved", cell: (r) => formatDateTime(r.approvedAt), hideOnMobile: true },
 ];
 
 export function OfferingDetail({ id }: { id: string }) {
@@ -338,7 +338,7 @@ export function OfferingDetail({ id }: { id: string }) {
             captionVisible
             columns={pipelineColumns}
             rows={pipeline}
-            rowKey={(r) => r.contact_id}
+            rowKey={(r) => r.contactId}
             empty={
               <EmptyState
                 title="No interest yet"
