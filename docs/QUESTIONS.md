@@ -87,29 +87,23 @@ could continue; answer or override any of them and I'll adjust.
     routes. `pnpm --filter @os/web check:bundle` enforces it after a build, and CI runs it.
 31. ~~Branding source~~ **Answered:** no per-tenant subdomains in the POC; tracked in
     `docs/FUTURE_TASKS.md`.
-32. **Playwright browsers.** The chromium projects ran against installed Chrome
-    (`PW_CHROMIUM_CHANNEL=chrome`). WebKit isn't installed locally. CI will install both. Fine to
-    rely on CI for WebKit?
+32. ~~Playwright browsers~~ **Answered:** rely on CI for WebKit.
 
 ## Import
 
-33. **Existing contacts on import.** A contacts CSV row whose email already exists is counted as
-    "existing" and left unchanged (no overwrite). Do you want an "update existing" option, with a
-    per-field diff in the dry run?
+33. ~~Existing contacts on import~~ **Answered:** added an "Update existing contacts" option for
+    contact imports. The dry run lists every field that would change. Blank cells never clear a
+    value, and tags are added rather than replaced. Rollback restores the old values, except
+    fields edited since the import.
 34. ~~Import formats~~ **Answered by the plan:** DATA-01 includes historical contributions and
     distributions. Added a `ledger` import kind that posts history onto positions that already
     exist, and rollback restores their cached balances.
 
 ## Reports
 
-35. **Tax package contents.** The CPA package is a ZIP holding an investor summary (CSV + XLSX:
-    entity, type, tax ID, address, commitment, contributions, return of capital, pref and profit
-    for the year, net contributed capital at year end), the year's contribution and distribution
-    activity, and the published K-1s. Full tax IDs require step-up plus the tax ID reveal
-    permission and are audited. What else does your CPA expect, e.g. a capital account roll-forward
-    with allocated income or loss (which needs accounting data we don't hold)?
-36. **Export retention.** Background export files expire after 7 days. The storage lifecycle rule
-    that deletes them must be configured on the bucket. Is 7 days right?
+35. ~~Tax package contents~~ **Answered:** fine as is for now.
+36. ~~Export retention~~ **Answered:** keep 7 days. Exports are stored under `exports/` so one
+    bucket lifecycle rule can delete them (see README).
 
 ## Known gaps (not blocking; my planned next steps unless you redirect)
 
@@ -121,6 +115,6 @@ could continue; answer or override any of them and I'll adjust.
     hold members and roles, dual control, document review, NACHA originator settings and
     branding. Smaller items: unfunded amounts on capital call lines, pagination for documents and
     calls, a tag list for audience pickers, and entity name search for K-1 assignment.
-39. **Local object storage.** MinIO's images could no longer be pulled, so local dev now uses a
-    disk store (`.data/objects`) with signed URLs served by dev-only API routes. Production
-    needs `S3_*` set (AWS S3 or any S3-compatible service). Do you have a preferred provider?
+39. ~~Production object storage~~ **Answered:** Cloudflare R2 to start. The S3 client works with
+    it as is; README and `.env.example` document the setup (private bucket, scoped token,
+    `S3_REGION=auto`, the `exports/` lifecycle rule and CORS for signed uploads).

@@ -22,6 +22,8 @@ import {
   importsApi,
   isApiError,
   type ImportBatch,
+  type ImportContactChange,
+  type ImportFieldValue,
   type ImportKind,
   type ImportPlan,
   type ImportRowError,
@@ -70,6 +72,29 @@ const errorColumns: Column<ImportRowError & { key: string }>[] = [
   { id: "message", header: "Problem", primary: true, cell: (e) => e.message },
 ];
 
+const showValue = (v: ImportFieldValue) =>
+  v === null || v === "" ? "(blank)" : Array.isArray(v) ? v.join(", ") || "(none)" : v;
+
+const changeColumns: Column<ImportContactChange & { key: string }>[] = [
+  { id: "row", header: "Row", numeric: true, cell: (c) => c.row },
+  { id: "email", header: "Contact", primary: true, cell: (c) => c.email },
+  {
+    id: "changes",
+    header: "Changes",
+    cell: (c) => (
+      <ul className="flex flex-col gap-1">
+        {Object.entries(c.fields).map(([f, v]) => (
+          <li key={f}>
+            <span className="font-medium">{fieldLabel(f)}:</span> {showValue(v.from)}{" "}
+            <span aria-hidden>→</span>
+            <span className="sr-only">changes to</span> {showValue(v.to)}
+          </li>
+        ))}
+      </ul>
+    ),
+  },
+];
+
 function PlanSummary({ plan, committed }: { plan: ImportPlan; committed: boolean }) {
   const verb = committed ? "Created" : "Will create";
   const tiles = [
@@ -78,6 +103,7 @@ function PlanSummary({ plan, committed }: { plan: ImportPlan; committed: boolean
     { label: `${verb}: positions`, value: plan.create.positions },
     { label: `${verb}: ledger entries`, value: plan.create.ledger },
     { label: `${verb}: GP promote entries`, value: plan.create.gpPromote ?? 0 },
+    { label: committed ? "Updated: contacts" : "Will update: contacts", value: plan.update?.contacts ?? 0 },
   ].filter((t) => t.value > 0);
   return (
     <div className="flex flex-col gap-4">
@@ -105,6 +131,20 @@ function PlanSummary({ plan, committed }: { plan: ImportPlan; committed: boolean
           ))}
         </ul>
       ) : null}
+      {plan.changes?.length ? (
+        <ResponsiveTable
+          caption={`${committed ? "Changes made" : "Changes to existing contacts"} (${plan.update?.contacts ?? plan.changes.length})`}
+          captionVisible
+          columns={changeColumns}
+          rows={plan.changes.map((c) => ({ ...c, key: `${c.row}` }))}
+          rowKey={(c) => c.key}
+        />
+      ) : null}
+      {plan.update && plan.changes && plan.update.contacts > plan.changes.length ? (
+        <p className="text-sm text-fg-muted">
+          Showing the first {plan.changes.length} of {plan.update.contacts} updated contacts.
+        </p>
+      ) : null}
       {plan.errors.length ? (
         <ResponsiveTable
           caption={`Row errors (${plan.errors.length})`}
@@ -128,6 +168,8 @@ function Wizard({ onDone }: { onDone: () => void }) {
   );
   const [fileError, setFileError] = useState<string>();
   const [mapping, setMapping] = useState<Record<string, string>>({});
+  const [updateExisting, setUpdateExisting] = useState(false);
+  const update = kind === "contacts" && updateExisting;
   const [plan, setPlan] = useState<ImportPlan | null>(null);
   const [result, setResult] = useState<ImportPlan | null>(null);
   const [commitError, setCommitError] = useState<string | null>(null);
@@ -165,7 +207,7 @@ function Wizard({ onDone }: { onDone: () => void }) {
         missing.map((f) => [`map-${f}`, "Choose the column for this required field."]),
       );
     try {
-      setPlan(await importsApi.run({ kind, csv: file!.text, mapping, dryRun: true }));
+      setPlan(await importsApi.run({ kind, csv: file!.text, mapping, dryRun: true, updateExisting: update }));
       return true;
     } catch (err) {
       if (isApiError(err) && err.redirecting) return "Redirecting…";
@@ -212,7 +254,13 @@ function Wizard({ onDone }: { onDone: () => void }) {
       onComplete={async () => {
         setCommitError(null);
         try {
-          const r = await importsApi.run({ kind, csv: file!.text, mapping, dryRun: false });
+          const r = await importsApi.run({
+            kind,
+            csv: file!.text,
+            mapping,
+            dryRun: false,
+            updateExisting: update,
+          });
           if (r.status === "rejected") {
             setPlan(r);
             setCommitError(
@@ -262,6 +310,27 @@ function Wizard({ onDone }: { onDone: () => void }) {
                   ))}
                 </div>
               </fieldset>
+              {kind === "contacts" ? (
+                <label className="flex min-h-tap cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={updateExisting}
+                    onChange={(e) => {
+                      setUpdateExisting(e.target.checked);
+                      setPlan(null);
+                    }}
+                    className="mt-1 size-5 accent-[var(--os-brand)]"
+                  />
+                  <span>
+                    <span className="block font-medium">Update existing contacts</span>
+                    <span className="block text-sm text-fg-muted">
+                      When a row&apos;s email matches a contact you already have, change that contact to match
+                      the file. Blank cells leave values as they are, and tags are added. You&apos;ll see
+                      every change before anything is saved.
+                    </span>
+                  </span>
+                </label>
+              ) : null}
               <FileInput
                 label="CSV file"
                 accept=".csv,text/csv"
@@ -385,16 +454,19 @@ function History({ version }: { version: number }) {
         open={!!rollingBack}
         onClose={() => setRollingBack(null)}
         title="Roll back this import"
-        description="Removes the contacts, entities, positions, ledger entries and GP promote history this import created. It isn't possible once records are used elsewhere, for example in a capital call or distribution."
+        description="Removes the contacts, entities, positions, ledger entries and GP promote history this import created, and undoes its changes to existing contacts (except fields edited since). It isn't possible once records are used elsewhere, for example in a capital call or distribution."
         confirmLabel="Roll back"
         variant="danger"
         onConfirm={async () => {
           try {
             const r = await importsApi.rollback(rollingBack!.id);
-            const total = Object.values(r.rolledBack).reduce((a, b) => a + b, 0);
+            const { contactsRestored: restored = 0, ...removed } = r.rolledBack;
+            const total = Object.values(removed).reduce((a, b) => a + b, 0);
             toast.show({
               title: "Import rolled back",
-              description: `${total} records removed.`,
+              description: restored
+                ? `${total} records removed, ${restored} contacts restored.`
+                : `${total} records removed.`,
               tone: "success",
             });
             history.reload();

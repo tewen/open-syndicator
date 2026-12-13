@@ -54,6 +54,20 @@ The password comes from `ADMIN_PASSWORD`, or a random one is printed once.
 Uploads are checked to be PDFs. To also scan them for viruses with ClamAV, run
 `docker compose --profile scan up -d` and set `CLAMAV_HOST=localhost` in `.env`.
 
+### File storage in production
+
+Development stores files on local disk (`.data/objects`). In production, set the `S3_*`
+variables in `.env.example` to use any S3-compatible service. With Cloudflare R2:
+
+1. Create a private bucket (no public access) and an R2 API token with Object Read & Write
+   on that bucket only.
+2. Set `S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com`, `S3_REGION=auto`,
+   `S3_BUCKET`, and the token's access key ID and secret as `S3_ACCESS_KEY` and `S3_SECRET_KEY`.
+3. Add a lifecycle rule that deletes objects with the prefix `exports/` after 7 days. Background
+   exports stop being downloadable after 7 days; the rule removes the files themselves.
+4. Browsers upload documents straight to the bucket with signed URLs, so add a CORS rule that
+   allows `PUT` with the `Content-Type` header from your web app's origin.
+
 Tests run against a separate database (`open_syndicator_test`, created by the compose init script):
 
 ```sh

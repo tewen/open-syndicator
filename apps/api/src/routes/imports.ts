@@ -85,13 +85,44 @@ interface RowError {
   message: string;
 }
 
+/** Fields an import may change on a contact that already exists. Email is the match key. */
+const UPDATABLE = [
+  "first_name",
+  "last_name",
+  "phone",
+  "tags",
+  "status",
+  "source",
+  "relationship_started_at",
+  "relationship_notes",
+] as const;
+type Updatable = (typeof UPDATABLE)[number];
+type FieldValue = string | string[] | null;
+/** At most this many per-contact change previews are returned; the count stays exact. */
+const MAX_CHANGE_PREVIEWS = 500;
+
+interface ContactChange {
+  row: number;
+  email: string;
+  fields: Partial<Record<Updatable, { from: FieldValue; to: FieldValue }>>;
+}
+
 interface Plan {
   rows: number;
   create: { contacts: number; entities: number; positions: number; ledger: number; gpPromote: number };
   existing: { contacts: number; entities: number };
+  update: { contacts: number };
+  changes: ContactChange[];
   errors: RowError[];
   warnings: string[];
 }
+
+const parseTags = (s: string | undefined) =>
+  (s ?? "")
+    .split(/[;|]/)
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .slice(0, 50);
 
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 const isEmail = (s: string) => z.email().safeParse(s).success;
@@ -108,11 +139,14 @@ async function runImport(
   kind: Kind,
   records: Record<string, string>[],
   batchId: string | null,
+  updateExisting = false,
 ): Promise<Plan> {
   const plan: Plan = {
     rows: records.length,
     create: { contacts: 0, entities: 0, positions: 0, ledger: 0, gpPromote: 0 },
     existing: { contacts: 0, entities: 0 },
+    update: { contacts: 0 },
+    changes: [],
     errors: [],
     warnings: [],
   };
@@ -143,6 +177,7 @@ async function runImport(
       if (c) {
         plan.existing.contacts++;
         contactByEmail.set(email, c.id);
+        if (updateExisting) await updateContact(row, r, c.id);
         return c.id;
       }
     }
@@ -151,11 +186,7 @@ async function runImport(
       if (email) contactByEmail.set(email, "new");
       return "new";
     }
-    const tags = (r.tags ?? "")
-      .split(/[;|]/)
-      .map((t) => t.trim())
-      .filter(Boolean)
-      .slice(0, 50);
+    const tags = parseTags(r.tags);
     const [c] = await tx<{ id: string }[]>`
       INSERT INTO contacts (organization_id, first_name, last_name, email, phone, tags, status, source, relationship_started_at,
                             relationship_notes, owner_user_id, import_batch_id)
@@ -166,6 +197,52 @@ async function runImport(
     if (email) contactByEmail.set(email, c!.id);
     void row;
     return c!.id;
+  }
+
+  /**
+   * Fill in or change an existing contact's fields from the row. Blank cells never clear a value,
+   * and tags are added to the contact's tags rather than replacing them.
+   */
+  async function updateContact(row: number, r: Record<string, string>, id: string) {
+    const [cur] = await tx<Record<Updatable, FieldValue>[]>`
+      SELECT first_name, last_name, phone, tags, status::text AS status, source,
+             to_char(relationship_started_at, 'YYYY-MM-DD') AS relationship_started_at, relationship_notes
+      FROM contacts WHERE id = ${id}`;
+    const fields: ContactChange["fields"] = {};
+    for (const f of UPDATABLE) {
+      const raw = r[f]?.trim();
+      if (!raw) continue;
+      const from = cur![f];
+      if (f === "tags") {
+        const have = (from as string[]) ?? [];
+        const add = parseTags(raw).filter((t) => !have.includes(t));
+        if (add.length) fields.tags = { from: have, to: [...have, ...add].slice(0, 50) };
+        continue;
+      }
+      const to = f === "status" ? raw.toLowerCase() : raw;
+      if (to !== from) fields[f] = { from, to };
+    }
+    if (!Object.keys(fields).length) return;
+    plan.update.contacts++;
+    if (plan.changes.length < MAX_CHANGE_PREVIEWS) plan.changes.push({ row, email: r.email!, fields });
+    if (!batchId) return;
+    const to = <F extends Updatable>(f: F) => (fields[f]?.to ?? null) as FieldValue;
+    await tx`
+      UPDATE contacts SET
+        first_name = coalesce(${to("first_name")}, first_name),
+        last_name = coalesce(${to("last_name")}, last_name),
+        phone = coalesce(${to("phone")}, phone),
+        tags = coalesce(${to("tags") as string[] | null}::text[], tags),
+        status = coalesce(${to("status")}::contact_status, status),
+        source = coalesce(${to("source")}, source),
+        relationship_started_at = coalesce(${to("relationship_started_at")}::date, relationship_started_at),
+        relationship_notes = coalesce(${to("relationship_notes")}, relationship_notes),
+        updated_at = now()
+      WHERE id = ${id}`;
+    const previous = Object.fromEntries(Object.entries(fields).map(([f, v]) => [f, v.from]));
+    const applied = Object.fromEntries(Object.entries(fields).map(([f, v]) => [f, v.to]));
+    await tx`INSERT INTO import_contact_updates (organization_id, import_batch_id, contact_id, previous, applied)
+             VALUES (${org}, ${batchId}, ${id}, ${tx.json(previous as never)}, ${tx.json(applied as never)})`;
   }
 
   for (const [i, r] of records.entries()) {
@@ -365,11 +442,15 @@ export async function importRoutes(app: FastifyInstance) {
           csv: z.string().min(1).max(MAX_CSV_BYTES),
           mapping: z.record(z.string(), z.string().max(100)).optional(),
           dryRun: z.boolean().default(true),
+          /** Contacts only: change existing contacts (matched by email) to match the file. */
+          updateExisting: z.boolean().default(false),
         }),
       },
     },
     async (req, reply) => {
-      const { kind, csv, mapping, dryRun } = req.body;
+      const { kind, csv, mapping, dryRun, updateExisting } = req.body;
+      if (updateExisting && kind !== "contacts")
+        throw badRequest("Updating existing records is only available for contact imports");
       let rows: string[][];
       try {
         rows = parseCsv(csv);
@@ -382,7 +463,10 @@ export async function importRoutes(app: FastifyInstance) {
       const { records, unknownHeaders, missing } = toRecords(rows, fields, mapping);
       const missingRequired = REQUIRED[kind].filter((f) => missing.includes(f));
       if (missingRequired.length) throw badRequest(`Missing required columns: ${missingRequired.join(", ")}`);
-      const sha = createHash("sha256").update(csv).digest();
+      // The option is part of the identity: the same file imported with updates is a different import.
+      const sha = createHash("sha256")
+        .update(updateExisting ? `update\0${csv}` : csv)
+        .digest();
 
       const out = await mutate(req, "import:run", async (tx, p, audit) => {
         if (!dryRun) {
@@ -403,10 +487,10 @@ export async function importRoutes(app: FastifyInstance) {
           INSERT INTO import_batches (organization_id, kind, file_sha256, dry_run, status, created_by)
           VALUES (${p.organizationId}, ${kind}, ${sha}, ${dryRun}, ${dryRun ? "dry_run" : "committing"}, ${p.userId}) RETURNING id`;
         // First pass always validates without writing; only an error-free file is applied.
-        const plan = await runImport(tx, p, cipher, kind, records, null);
+        const plan = await runImport(tx, p, cipher, kind, records, null, updateExisting);
         if (unknownHeaders.length) plan.warnings.unshift(`Ignored columns: ${unknownHeaders.join(", ")}`);
         if (!dryRun && plan.errors.length === 0) {
-          await runImport(tx, p, cipher, kind, records, batch!.id);
+          await runImport(tx, p, cipher, kind, records, batch!.id, updateExisting);
         }
         const status = dryRun ? "dry_run" : plan.errors.length ? "rejected" : "committed";
         await tx`UPDATE import_batches SET status = ${status}, summary_json = ${tx.json(plan as never)} WHERE id = ${batch!.id}`;
@@ -420,6 +504,7 @@ export async function importRoutes(app: FastifyInstance) {
             status,
             rows: plan.rows,
             create: plan.create,
+            update: plan.update,
             errors: plan.errors.length,
           },
         });
@@ -436,7 +521,7 @@ export async function importRoutes(app: FastifyInstance) {
   r.get("/imports", async (req) =>
     read(req, "import:run", async (tx) => ({
       items:
-        await tx`SELECT id, kind, dry_run, status, summary_json AS summary, rolled_back_at, created_at FROM import_batches
+        await tx`SELECT id, kind, dry_run, status, summary_json - 'changes' AS summary, rolled_back_at, created_at FROM import_batches
                       ORDER BY created_at DESC LIMIT 100`,
     })),
   );

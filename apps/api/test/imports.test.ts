@@ -68,6 +68,82 @@ describe("imports", () => {
     await gp.c.ok("POST", "/v1/imports", { kind: "contacts", csv, dryRun: false }, 201);
   });
 
+  it("contacts: update existing previews changes, applies them, and rollback restores unedited fields", async () => {
+    const gp = await gpWithMfa(env.app);
+    const { contact } = await gp.c.ok(
+      "POST",
+      "/v1/contacts",
+      { firstName: "Pat", lastName: "Lee", email: "pat@example.test", tags: ["vip"], status: "lead" },
+      201,
+    );
+    const csv =
+      "first_name,last_name,email,phone,tags,status\nPat,Lee-Ray,PAT@example.test,555-0100,vip;2025,Investor\nNew,Person,new@example.test,,,";
+
+    // Without the option, existing contacts are left alone.
+    const plain = await gp.c.ok("POST", "/v1/imports", { kind: "contacts", csv, dryRun: true });
+    expect(plain).toMatchObject({ existing: { contacts: 1 }, update: { contacts: 0 }, changes: [] });
+
+    const dry = await gp.c.ok("POST", "/v1/imports", {
+      kind: "contacts",
+      csv,
+      dryRun: true,
+      updateExisting: true,
+    });
+    expect(dry).toMatchObject({ create: { contacts: 1 }, update: { contacts: 1 }, errors: [] });
+    expect(dry.changes).toEqual([
+      {
+        row: 1,
+        email: "PAT@example.test",
+        fields: {
+          last_name: { from: "Lee", to: "Lee-Ray" },
+          phone: { from: null, to: "555-0100" },
+          tags: { from: ["vip"], to: ["vip", "2025"] },
+          status: { from: "lead", to: "investor" },
+        },
+      },
+    ]);
+    let c = (await gp.c.ok("GET", `/v1/contacts/${contact.id}`)).contact;
+    expect(c).toMatchObject({ lastName: "Lee", phone: null });
+
+    // Positions imports can't use the option.
+    expect(
+      (await gp.c.call("POST", "/v1/imports", { kind: "positions", csv, updateExisting: true })).statusCode,
+    ).toBe(400);
+
+    const commit = await gp.c.ok(
+      "POST",
+      "/v1/imports",
+      { kind: "contacts", csv, dryRun: false, updateExisting: true },
+      201,
+    );
+    expect(commit).toMatchObject({ status: "committed", update: { contacts: 1 } });
+    c = (await gp.c.ok("GET", `/v1/contacts/${contact.id}`)).contact;
+    expect(c).toMatchObject({
+      lastName: "Lee-Ray",
+      phone: "555-0100",
+      tags: ["vip", "2025"],
+      status: "investor",
+    });
+
+    // The same file without the option is a separate import, and changes nothing more.
+    const plainCommit = await gp.c.ok("POST", "/v1/imports", { kind: "contacts", csv, dryRun: false }, 201);
+    expect(plainCommit.alreadyImported).toBeUndefined();
+    expect(plainCommit.batchId).not.toBe(commit.batchId);
+
+    // A later manual edit survives the rollback; other fields go back to what they were.
+    await gp.c.ok("PATCH", `/v1/contacts/${contact.id}`, { phone: "555-0199" });
+    const rb = await gp.c.ok("POST", `/v1/imports/${commit.batchId}/rollback`);
+    expect(rb.rolledBack).toMatchObject({ contacts: 1, contactsRestored: 1 });
+    c = (await gp.c.ok("GET", `/v1/contacts/${contact.id}`)).contact;
+    expect(c).toMatchObject({ lastName: "Lee", phone: "555-0199", tags: ["vip"], status: "lead" });
+
+    // Import history leaves out the change previews.
+    const history = (await gp.c.ok("GET", "/v1/imports")).items;
+    expect(history.every((b: { summary: object | null }) => !b.summary || !("changes" in b.summary))).toBe(
+      true,
+    );
+  });
+
   it("positions: row errors block the whole commit; a clean file builds the cap table with ledgers", async () => {
     const gp = await gpWithMfa(env.app);
     const { fund } = await gp.c.ok("POST", "/v1/funds", { name: "Legacy Fund" }, 201);

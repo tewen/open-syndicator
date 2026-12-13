@@ -69,7 +69,10 @@ export async function seedOrg(owner: Sql, slug: string): Promise<{ orgId: string
       INSERT INTO communications (organization_id, subject, body_markdown, audience_query)
       VALUES (${o}, 'Hello', 'Body', '{}') RETURNING id`;
     await tx`INSERT INTO communication_recipients (organization_id, communication_id, contact_id) VALUES (${o}, ${comm!.id}, ${contact!.id})`;
-    await tx`INSERT INTO import_batches (organization_id, kind, file_sha256, dry_run) VALUES (${o}, 'contacts', '\\x00', true)`;
+    const [ib] = await tx<{ id: string }[]>`
+      INSERT INTO import_batches (organization_id, kind, file_sha256, dry_run) VALUES (${o}, 'contacts', '\\x00', true) RETURNING id`;
+    await tx`INSERT INTO import_contact_updates (organization_id, import_batch_id, contact_id, previous, applied)
+             VALUES (${o}, ${ib!.id}, ${contact!.id}, '{}', '{}')`;
     await tx`INSERT INTO invitations (organization_id, email, role, token_hash, expires_at)
              VALUES (${o}, 'invitee@example.test', 'lp_investor', uuid_send(gen_random_uuid()), now() + interval '1 day')`;
     await tx`INSERT INTO email_outbox (organization_id, to_email, template) VALUES (${o}, 'pat@example.test', 'test')`;

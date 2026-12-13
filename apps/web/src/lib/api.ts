@@ -647,8 +647,18 @@ export interface ImportPlan {
   rows: number;
   create: { contacts: number; entities: number; positions: number; ledger: number; gpPromote?: number };
   existing: { contacts: number; entities: number };
+  /** Present on newer imports; older history rows don't have it. */
+  update?: { contacts: number };
+  /** Per-contact changes (first 500), when updating existing contacts. */
+  changes?: ImportContactChange[];
   errors: ImportRowError[];
   warnings: string[];
+}
+export type ImportFieldValue = string | string[] | null;
+export interface ImportContactChange {
+  row: number;
+  email: string;
+  fields: Record<string, { from: ImportFieldValue; to: ImportFieldValue }>;
 }
 export interface ImportRequest {
   kind: ImportKind;
@@ -656,6 +666,8 @@ export interface ImportRequest {
   /** canonical field -> header in the file */
   mapping?: Record<string, string>;
   dryRun: boolean;
+  /** Contacts only: change existing contacts (matched by email) to match the file. */
+  updateExisting?: boolean;
 }
 /** NOTE: snake_case from the API. */
 export interface ImportBatch {

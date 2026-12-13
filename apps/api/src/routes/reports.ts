@@ -163,7 +163,8 @@ export async function processReportJob(
     await withTenant(sql, { orgId, userId: job.requested_by }, async (tx) => {
       const file = await runReport(tx, job.kind, job.format, job.params_json, { cipher, store, orgId });
       const ext = file.filename.split(".").pop();
-      const key = `org/${orgId}/reports/${job.id}.${ext}`;
+      // One fixed prefix for every org, so a single bucket lifecycle rule can expire exports.
+      const key = `exports/org/${orgId}/${job.id}.${ext}`;
       await store.put(key, file.body, file.contentType);
       await tx`UPDATE report_jobs SET status = 'done', row_count = ${file.rows}, storage_key = ${key}, filename = ${file.filename},
                content_type = ${file.contentType}, finished_at = now() WHERE id = ${job.id}`;
