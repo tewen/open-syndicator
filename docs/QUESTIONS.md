@@ -111,10 +111,11 @@ could continue; answer or override any of them and I'll adjust.
     database rows pass them through `camelRow`/`camelRows` (`apps/api/src/lib/case.ts`), and the
     API test client fails any response with a snake_case key, except objects keyed by data
     (audit `diffs`, import change `fields`).
-38. **Still to build:** the GP dashboard (`/app` shows placeholder tiles) and Settings, which will
-    hold members and roles, dual control, document review, NACHA originator settings and
-    branding. Smaller items: unfunded amounts on capital call lines, pagination for documents and
-    calls, a tag list for audience pickers, and entity name search for K-1 assignment.
+38. ~~Still to build~~ **Done:** the GP dashboard (`/app`: totals, items needing attention with
+    links, recent activity) and Settings (organization and branding, team, safeguards, ACH bank
+    file details). Smaller items still open: unfunded amounts on capital call lines, pagination
+    for documents and calls, a tag list for audience pickers, entity name search for K-1
+    assignment, a countersign screen for subscriptions, and fund scoping of `GET /v1/audit`.
 39. ~~Production object storage~~ **Answered:** Cloudflare R2 to start. The S3 client works with
     it as is; README and `.env.example` document the setup (private bucket, scoped token,
     `S3_REGION=auto`, the `exports/` lifecycle rule and CORS for signed uploads).

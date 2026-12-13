@@ -388,6 +388,145 @@ const lpHoldings = [
   },
 ];
 
+/** GP dashboard: one item of each common kind, two funds, and recent activity. */
+export const dashboard = {
+  totals: {
+    funds: 2,
+    investors: 14,
+    commitmentCents: "1250000000",
+    contributedCents: "937500000",
+    unfundedCents: "312500000",
+    distributedCents: "84000000",
+  },
+  funds: [
+    {
+      id: ID.fund,
+      name: "Riverside Apartments LLC",
+      investors: 9,
+      commitmentCents: "750000000",
+      contributedCents: "562500000",
+      unfundedCents: "187500000",
+      distributedCents: "84000000",
+    },
+    {
+      id: ID.fund2,
+      name: "Harbor Industrial Fund I",
+      investors: 6,
+      commitmentCents: "500000000",
+      contributedCents: "375000000",
+      unfundedCents: "125000000",
+      distributedCents: "0",
+    },
+  ],
+  attention: {
+    checked: ["capital_calls", "distributions", "subscriptions", "k1", "documents"],
+    items: [
+      {
+        kind: "capital_call_overdue",
+        key: `capital_call:${ID.call}`,
+        tone: "danger",
+        href: `/app/capital-calls/${ID.call}`,
+        objectId: ID.call,
+        fundId: ID.fund,
+        fundName: "Riverside Apartments LLC",
+        label: null,
+        date: "2026-11-30",
+        amountCents: "12500000",
+        count: 2,
+        taxYear: null,
+        canAct: true,
+        blockedReason: null,
+      },
+      {
+        kind: "distribution_to_authorize",
+        key: `distribution:${ID.dist}`,
+        tone: "warning",
+        href: `/app/distributions/${ID.dist}`,
+        objectId: ID.dist,
+        fundId: ID.fund,
+        fundName: "Riverside Apartments LLC",
+        label: null,
+        date: "2026-12-15",
+        amountCents: "21000000",
+        count: null,
+        taxYear: null,
+        canAct: false,
+        blockedReason: "dual_control",
+      },
+      {
+        kind: "subscriptions_to_countersign",
+        key: `subscriptions:${ID.offering}`,
+        tone: "warning",
+        href: `/app/offerings/${ID.offering}`,
+        objectId: ID.offering,
+        fundId: ID.fund2,
+        fundName: "Harbor Industrial Fund I",
+        label: "Harbor Industrial Fund I",
+        date: null,
+        amountCents: "15000000",
+        count: 3,
+        taxYear: null,
+        canAct: true,
+        blockedReason: null,
+      },
+      {
+        kind: "k1_review",
+        key: `k1_batch:${ID.k1}`,
+        tone: "warning",
+        href: `/app/documents/k1/${ID.k1}`,
+        objectId: ID.k1,
+        fundId: ID.fund,
+        fundName: "Riverside Apartments LLC",
+        label: null,
+        date: null,
+        amountCents: null,
+        count: 1,
+        taxYear: 2025,
+        canAct: true,
+        blockedReason: null,
+      },
+    ],
+  },
+  activity: [
+    {
+      seq: "42",
+      at: "2026-12-12T16:30:00Z",
+      actorName: "Alex Morgan",
+      action: "state_change",
+      objectType: "distribution",
+      objectId: ID.dist,
+      summary: "Confirmed a distribution",
+      fundId: ID.fund,
+      fundName: "Riverside Apartments LLC",
+      href: `/app/distributions/${ID.dist}`,
+    },
+    {
+      seq: "41",
+      at: "2026-12-11T09:05:00Z",
+      actorName: "Sam Rivera",
+      action: "create",
+      objectType: "payment",
+      objectId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      summary: "Recorded a payment",
+      fundId: ID.fund,
+      fundName: "Riverside Apartments LLC",
+      href: `/app/funds/${ID.fund}`,
+    },
+    {
+      seq: "40",
+      at: "2026-12-10T12:00:00Z",
+      actorName: "Alex Morgan",
+      action: "create",
+      objectType: "contact",
+      objectId: ID.entity1,
+      summary: "Created a contact",
+      fundId: null,
+      fundName: null,
+      href: "/app/investors",
+    },
+  ],
+};
+
 const orgSettings = {
   id: "o1",
   name: "Example Capital Partners",
@@ -452,6 +591,7 @@ export async function mockApi(
     const m = (re: RegExp) => re.exec(path);
 
     if (path.startsWith("/v1/contacts")) return route.fallback();
+    if (path === "/v1/dashboard") return json(route, 200, dashboard);
     if (path === "/v1/funds" && method === "GET") return json(route, 200, { items: funds });
     if (m(/^\/v1\/funds\/[^/]+\/cap-table$/)) return json(route, 200, capTable);
     if (m(/^\/v1\/funds\/[^/]+\/capital-calls$/) && method === "GET")

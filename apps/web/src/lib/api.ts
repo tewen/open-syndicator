@@ -1161,3 +1161,81 @@ export function safeNextPath(next: string | null | undefined, fallback: string):
   if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return fallback;
   return next;
 }
+
+// ---------------------------------------------------------------------------
+// GP dashboard (GET /v1/dashboard). Sections the user can't read come back null.
+// ---------------------------------------------------------------------------
+export interface DashboardTotals {
+  funds: number;
+  investors: number;
+  commitmentCents: Cents;
+  contributedCents: Cents;
+  unfundedCents: Cents;
+  /** LP distributions to date; null without distribution access. */
+  distributedCents: Cents | null;
+}
+export interface DashboardFund {
+  id: string;
+  name: string;
+  investors: number;
+  commitmentCents: Cents;
+  contributedCents: Cents;
+  unfundedCents: Cents;
+  distributedCents: Cents | null;
+}
+export type DashboardAttentionKind =
+  | "capital_call_overdue"
+  | "capital_call_open"
+  | "capital_call_draft"
+  | "distribution_payments_failed"
+  | "distribution_to_authorize"
+  | "distribution_to_confirm"
+  | "distribution_to_pay"
+  | "subscriptions_to_countersign"
+  | "k1_failed"
+  | "k1_review"
+  | "documents_scan_failed"
+  | "documents_to_review";
+export type DashboardAttentionArea = "capital_calls" | "distributions" | "subscriptions" | "k1" | "documents";
+export interface DashboardAttentionItem {
+  kind: DashboardAttentionKind;
+  key: string;
+  tone: "danger" | "warning" | "info";
+  /** App path that resolves the item. */
+  href: string;
+  objectId: string | null;
+  fundId: string | null;
+  fundName: string | null;
+  /** Offering name, for subscriptions. */
+  label: string | null;
+  date: IsoDate | null;
+  amountCents: Cents | null;
+  count: number | null;
+  taxYear: number | null;
+  canAct: boolean;
+  /** "dual_control": this user created or confirmed the distribution, so someone else authorizes it. */
+  blockedReason: "permission" | "dual_control" | null;
+}
+export interface DashboardActivity {
+  seq: string;
+  at: IsoDateTime;
+  actorName: string | null;
+  action: string;
+  objectType: string;
+  objectId: string | null;
+  /** Plain-language sentence, e.g. "Activated a capital call". */
+  summary: string;
+  fundId: string | null;
+  fundName: string | null;
+  href: string | null;
+}
+export interface Dashboard {
+  totals: DashboardTotals | null;
+  funds: DashboardFund[] | null;
+  attention: { checked: DashboardAttentionArea[]; items: DashboardAttentionItem[] };
+  activity: DashboardActivity[] | null;
+}
+
+export const dashboardApi = {
+  get: (signal?: AbortSignal) => apiRequest<Dashboard>("/v1/dashboard", sig(signal)),
+};
