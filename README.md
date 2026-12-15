@@ -40,7 +40,8 @@ pnpm seed:demo           # optional: demo org, investors, history, and printed G
 ```
 
 The demo seed prints a GP admin login with a TOTP secret (add it to any authenticator app) and
-an LP login. Set `DEMO_SLUG` to create more than one demo org.
+an LP login. Set `DEMO_PASSWORD` to use your own password for both instead of random ones (dev
+only), and `DEMO_SLUG` to create more than one demo org.
 
 To create a real organization and its first admin (self-service signup is off unless
 `ALLOW_SIGNUP=true`):

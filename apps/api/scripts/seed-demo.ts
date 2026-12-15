@@ -164,7 +164,7 @@ await gp("POST", `/v1/communications/${communication.id}/send`, {});
 // LP login for the first investor.
 const lpEmail = `${investors[0]![0]}@${slug}.example.test`;
 let lpLine = "(LP invite skipped: contact not found)";
-const lpPassword = `lp-${randomBytes(12).toString("base64url")}`;
+const lpPassword = process.env.DEMO_PASSWORD ?? `lp-${randomBytes(12).toString("base64url")}`;
 const contactId = (
   await gp<{ items: { id: string; email: string }[] }>("GET", `/v1/contacts?q=${encodeURIComponent(lpEmail)}`)
 ).items.find((c) => c.email === lpEmail)?.id;
