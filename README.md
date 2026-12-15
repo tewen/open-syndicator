@@ -33,7 +33,7 @@ Requires Node 24, pnpm (via corepack) and Docker.
 ```sh
 corepack enable pnpm
 pnpm install
-docker compose up -d     # Postgres 18 and Mailpit (dev mail at http://localhost:8025)
+pnpm services:up         # docker compose up -d: Postgres 18 and Mailpit (dev mail at http://localhost:8025)
 pnpm setup:env           # writes .env with fresh local secrets (never overwrites)
 pnpm dev                 # migrates, then runs the API (:4000), worker and web app (:3000)
 pnpm seed:demo           # optional: demo org, investors, history, and printed GP/LP logins
@@ -52,7 +52,7 @@ pnpm create-admin --email you@example.com --name "Your Name" --org "Example Capi
 The password comes from `ADMIN_PASSWORD`, or a random one is printed once.
 
 Uploads are checked to be PDFs. To also scan them for viruses with ClamAV, run
-`docker compose --profile scan up -d` and set `CLAMAV_HOST=localhost` in `.env`.
+`pnpm services:scan` and set `CLAMAV_HOST=localhost` in `.env`.
 
 ### Deploying
 
