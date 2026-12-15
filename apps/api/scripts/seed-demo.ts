@@ -13,6 +13,8 @@ import { createPool } from "@os/db";
 import { buildApp } from "../src/app";
 import { loadConfig } from "../src/config";
 import { totp } from "../src/auth/totp";
+// Dependency-free QR encoder shared with the web app's MFA setup screen.
+import { encodeQr } from "../../web/src/lib/qr";
 
 if (process.env.NODE_ENV === "production") {
   console.error("seed:demo refuses to run in production");
@@ -183,11 +185,36 @@ if (contactId) {
   lpLine = `${lpEmail} / ${lpPassword}`;
 }
 
+/** QR code for the terminal: two module rows per line, dark modules on a light background. */
+function terminalQr(text: string): string {
+  const modules = encodeQr(text);
+  const quiet = 2;
+  const size = modules.length + quiet * 2;
+  const dark = (r: number, c: number) => modules[r - quiet]?.[c - quiet] === true;
+  const lines: string[] = [];
+  for (let r = 0; r < size; r += 2) {
+    let line = "";
+    for (let c = 0; c < size; c++) {
+      const top = dark(r, c);
+      const bottom = r + 1 < size && dark(r + 1, c);
+      line += top ? (bottom ? " " : "\u2584") : bottom ? "\u2580" : "\u2588";
+    }
+    lines.push(`  ${line}`);
+  }
+  return lines.join("\n");
+}
+
+const otpauth = `otpauth://totp/Open%20Syndicator:${encodeURIComponent(gpEmail)}?secret=${secret}&issuer=Open%20Syndicator`;
+
 console.log(`
 Demo organization "Demo Capital" (slug: ${slug}) is ready.
 
 GP admin   ${gpEmail} / ${gpPassword}
-  TOTP     add this to an authenticator app: otpauth://totp/Open%20Syndicator:${encodeURIComponent(gpEmail)}?secret=${secret}&issuer=Open%20Syndicator
+  TOTP     scan this with an authenticator app, or enter the setup key ${secret.match(/.{1,4}/g)!.join(" ")}
+
+${terminalQr(otpauth)}
+
+           ${otpauth}
 LP         ${lpLine}
 
 App: ${config.appOrigin}   Mail (dev): http://localhost:8025
