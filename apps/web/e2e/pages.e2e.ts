@@ -63,6 +63,8 @@ test("LP update renders markdown without raw HTML or unsafe links", async ({ pag
   const main = page.locator("main");
   await expect(main.getByRole("heading", { name: "Highlights" })).toBeVisible();
   await expect(main.locator("script")).toHaveCount(0);
+  // The fixture's raw <script> must show up as escaped text, not run.
+  // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag
   await expect(main.getByText("<script>alert(1)</script>")).toBeVisible();
   await expect(main.getByRole("link", { name: "safe", exact: true })).toHaveAttribute(
     "href",

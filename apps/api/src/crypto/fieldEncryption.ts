@@ -47,7 +47,7 @@ export class LocalKeyProvider implements KeyProvider {
   async unwrap(keyId: string, wrapped: Buffer, aad: Buffer) {
     const kek = this.keys.get(keyId);
     if (!kek) throw new Error(`Unknown KEK id ${keyId}`);
-    const d = createDecipheriv("aes-256-gcm", kek, wrapped.subarray(0, 12));
+    const d = createDecipheriv("aes-256-gcm", kek, wrapped.subarray(0, 12), { authTagLength: 16 });
     d.setAAD(aad);
     d.setAuthTag(wrapped.subarray(44, 60));
     return Buffer.concat([d.update(wrapped.subarray(12, 44)), d.final()]);
@@ -95,7 +95,7 @@ export class FieldCipher {
     o += 16;
     const aad = Buffer.from(`org:${orgId}`);
     const dataKey = await this.keys.unwrap(keyId, wrapped, aad);
-    const d = createDecipheriv("aes-256-gcm", dataKey, iv);
+    const d = createDecipheriv("aes-256-gcm", dataKey, iv, { authTagLength: 16 });
     d.setAAD(aad);
     d.setAuthTag(tag);
     const pt = Buffer.concat([d.update(blob.subarray(o)), d.final()]).toString("utf8");

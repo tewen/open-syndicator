@@ -127,9 +127,11 @@ export function matchK1(
 
   // 3. Filename pattern, e.g. "2025_K1_Pat_Investor.pdf" or "...-6789.pdf".
   const base = file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_\-.]+/g, " ");
+  // Standalone digit runs in the filename; a last-4 only counts when it is a whole run.
+  const digitRuns = new Set(base.split(/\D+/).filter(Boolean));
   for (const e of entities) {
     const sim = nameSimilarity(e.legalName, base);
-    const last4 = e.taxIdLast4 && new RegExp(`(?<!\\d)${e.taxIdLast4}(?!\\d)`).test(base);
+    const last4 = !!e.taxIdLast4 && digitRuns.has(e.taxIdLast4);
     if (sim >= 0.66 || (last4 && sim > 0))
       add({ entityId: e.id, confidence: Math.min(0.8, sim * 0.7 + (last4 ? 0.2 : 0)), reason: "filename" });
   }
