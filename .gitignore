@@ -1,0 +1,20 @@
+node_modules/
+dist/
+.next/
+.turbo/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+playwright-report/
+test-results/
+# Planning source document (kept local; see docs/QUESTIONS.md)
+PROJECT_PLAN.pdf
+
+# Local dev object storage
+.data/
+
+# Local Claude Code state and agent worktrees
+.claude/

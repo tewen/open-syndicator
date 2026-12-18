@@ -1,0 +1,30 @@
+# Local development stack. `docker compose up -d`
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: os_owner
+      POSTGRES_PASSWORD: os_owner_dev_password
+      POSTGRES_DB: open_syndicator
+    ports: ["5433:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./packages/db/docker/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U os_owner -d open_syndicator"]
+      interval: 2s
+      retries: 30
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["1025:1025", "8025:8025"]
+  # Optional virus scanning for uploads: `docker compose --profile scan up -d`, then set
+  # CLAMAV_HOST=localhost in .env. The first start downloads virus signatures (a few minutes).
+  clamav:
+    image: clamav/clamav-debian:stable # multi-arch (amd64 and arm64)
+    profiles: ["scan"]
+    ports: ["3310:3310"]
+    volumes:
+      - clamav:/var/lib/clamav
+volumes:
+  pgdata:
+  clamav:

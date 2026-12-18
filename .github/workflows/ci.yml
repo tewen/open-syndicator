@@ -1,0 +1,67 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: os_owner
+          POSTGRES_PASSWORD: os_owner_dev_password
+          POSTGRES_DB: open_syndicator_test
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U os_owner" --health-interval 2s --health-retries 30
+    env:
+      TEST_DATABASE_OWNER_URL: postgres://os_owner:os_owner_dev_password@localhost:5433/open_syndicator_test
+      TEST_DATABASE_URL: postgres://os_app:os_app_dev_password@localhost:5433/open_syndicator_test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Create database roles
+        run: |
+          PGPASSWORD=os_owner_dev_password psql -h localhost -p 5433 -U os_owner -d open_syndicator_test \
+            -c "CREATE ROLE os_app LOGIN PASSWORD 'os_app_dev_password' NOBYPASSRLS;" \
+            -c "CREATE ROLE os_definer NOLOGIN BYPASSRLS;"
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: Build web app and check the JS budget per route
+        run: pnpm --filter @os/web build && pnpm --filter @os/web check:bundle
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Secret scan (gitleaks)
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: SAST (Semgrep)
+        run: pipx run semgrep scan --config p/default --config p/typescript --error --metrics=off
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Dependency audit
+        run: pnpm audit --audit-level high
+      - name: OSV scan
+        uses: google/osv-scanner-action/osv-scanner-action@e69cc6c86b31f1e7e23935bbe7031b50e51082de # v2.0.2
+        with:
+          scan-args: --lockfile=pnpm-lock.yaml

@@ -1,0 +1,72 @@
+# Production stack: migrate (runs once, then exits), api, worker and web, against an external
+# Postgres, S3-compatible storage (e.g. Cloudflare R2) and SMTP provider configured in an env file.
+# See docs/DEPLOYMENT.md.
+#
+#   cp .env.example .env.production   # then fill it in for production
+#   docker compose -f docker-compose.prod.yml up -d --build
+#   docker compose -f docker-compose.prod.yml --profile scan up -d   # with ClamAV
+#
+# The env file defaults to .env.production; override with ENV_FILE=path. Postgres is not included:
+# DATABASE_URL and DATABASE_OWNER_URL must point at your database (see DEPLOYMENT.md to add one).
+# Distinct from the dev stack (docker-compose.yml) so the two never share containers or networks.
+name: open-syndicator-prod
+
+x-app: &app
+  restart: unless-stopped
+  env_file: ${ENV_FILE:-.env.production}
+  environment:
+    NODE_ENV: production
+
+services:
+  migrate:
+    <<: *app
+    build: { context: ., target: migrate }
+    image: open-syndicator-migrate:${IMAGE_TAG:-latest}
+    restart: "no"
+
+  api:
+    <<: *app
+    build: { context: ., target: api }
+    image: open-syndicator-api:${IMAGE_TAG:-latest}
+    environment:
+      NODE_ENV: production
+      # The API needs only the app role; keep the owner credentials out of its environment.
+      DATABASE_OWNER_URL: ""
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    # Not published: the web app proxies /api to it over the compose network.
+    expose: ["4000"]
+
+  worker:
+    <<: *app
+    build: { context: ., target: worker }
+    image: open-syndicator-worker:${IMAGE_TAG:-latest}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    # No env file: the web server needs no secrets (the API address is compiled in at build time).
+    restart: unless-stopped
+    build:
+      context: .
+      target: web
+      # Compiled into the build; must match the api service's address on the compose network.
+      args: { API_ORIGIN: "http://api:4000" }
+    image: open-syndicator-web:${IMAGE_TAG:-latest}
+    depends_on:
+      api: { condition: service_healthy }
+    # Bound to localhost for a reverse proxy on the host (TLS terminates there). Set WEB_PORT to
+    # e.g. 0.0.0.0:3000 only if something else in front of it handles TLS.
+    ports: ["${WEB_PORT:-127.0.0.1:3000}:3000"]
+
+  # Optional virus scanning: `--profile scan`, and set CLAMAV_HOST=clamav in the env file. The
+  # first start downloads signatures (a few minutes); clamd needs about 1.5 GB of RAM.
+  clamav:
+    image: clamav/clamav-debian:stable
+    profiles: ["scan"]
+    restart: unless-stopped
+    volumes:
+      - clamav:/var/lib/clamav
+
+volumes:
+  clamav:
