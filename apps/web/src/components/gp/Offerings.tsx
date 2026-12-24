@@ -32,6 +32,7 @@ import { formatDateTime, humanize } from "@/lib/format";
 import { formatCents } from "@/lib/money";
 import { useQuery } from "@/lib/use-query";
 import { OfferingSubscriptions } from "./OfferingSubscriptions";
+import { PaymentInstructions } from "./PaymentInstructions";
 import { StatusFor } from "./status";
 
 const STATUS_OPTIONS: Array<{ value: OfferingStatus; label: string }> = [
@@ -347,6 +348,7 @@ export function OfferingDetail({ id }: { id: string }) {
               />
             }
           />
+          <PaymentInstructions offering={o} onSaved={q.reload} />
           <OfferingSubscriptions offeringId={o.id} />
           <ConfirmDialog
             open={statusOpen}

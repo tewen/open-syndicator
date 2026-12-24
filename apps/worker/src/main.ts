@@ -46,7 +46,11 @@ await boss.schedule("subscription-pdfs", "* * * * *");
 await boss.schedule("erase-bank-details", "17 * * * *");
 
 await boss.work("outbox", async () => {
-  const r = await drainOutbox(sql, mailer, { from, appOrigin: config.appOrigin });
+  const r = await drainOutbox(sql, mailer, {
+    from,
+    appOrigin: config.appOrigin,
+    sessionSecret: config.sessionSecret,
+  });
   if (r.sent || r.failed) console.log(`[outbox] sent=${r.sent} failed=${r.failed}`);
 });
 

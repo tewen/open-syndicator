@@ -2,7 +2,14 @@
 import { expect, test } from "@playwright/test";
 import { expectNoSeriousA11yViolations, mockGpSession, viewportWidth } from "./helpers";
 
-const PUBLIC_PAGES = ["/styleguide", "/login", "/login/mfa", "/setup-mfa"];
+const PUBLIC_PAGES = [
+  "/styleguide",
+  "/login",
+  "/login/mfa",
+  "/setup-mfa",
+  "/forgot-password",
+  "/reset-password",
+];
 
 for (const path of PUBLIC_PAGES) {
   test(`axe: ${path} has no serious or critical violations`, async ({ page }) => {

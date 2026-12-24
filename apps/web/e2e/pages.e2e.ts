@@ -30,6 +30,7 @@ const GP_PAGES: Array<[string, string]> = [
   ["/app/funds", "Harbor Industrial Fund I"],
   [`/app/funds/${ID.fund}`, "Chen Holdings LLC"],
   ["/app/settings", "Organization and branding"],
+  ["/app/account", "Current password"],
 ];
 
 const LP_PAGES: Array<[string, string]> = [
@@ -40,6 +41,7 @@ const LP_PAGES: Array<[string, string]> = [
   ["/portal/updates", "Q3 2026 update: lease-up ahead of plan"],
   [`/portal/updates/${ID.update}`, "Occupancy reached"],
   ["/portal/bank-details", "Morgan Family Trust"],
+  ["/portal/profile", "Current password"],
 ];
 
 for (const [path, marker] of [...GP_PAGES, ...LP_PAGES]) {

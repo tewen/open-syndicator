@@ -2,7 +2,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Button } from "@/components/ui/Button";
+import { Button, ButtonLink } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { authApi, errorMessage, isApiError } from "@/lib/api";
 import { goToDestination, withNext } from "@/lib/auth-flow";
@@ -72,6 +72,9 @@ export function LoginForm() {
       <Button type="submit" size="lg" block loading={busy} loadingLabel="Signing in">
         Sign in
       </Button>
+      <ButtonLink href="/forgot-password" variant="ghost">
+        Forgot password?
+      </ButtonLink>
     </form>
   );
 }

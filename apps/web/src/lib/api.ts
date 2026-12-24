@@ -389,6 +389,19 @@ export interface CapitalCallLine {
   paidCents: Cents;
   status: string;
 }
+/** A payment received on a call. status "error" means the bank returned it. */
+export interface CapitalCallPayment {
+  id: string;
+  lineId: string;
+  amountCents: Cents;
+  method: PaymentMethod;
+  reference: string | null;
+  receivedOn: IsoDate | null;
+  status: string;
+  returnCode: string | null;
+  failureReason: string | null;
+  returnedOn: IsoDate | null;
+}
 export interface CapitalCall {
   id: string;
   fundId: string;
@@ -400,6 +413,7 @@ export interface CapitalCall {
   status: CapitalCallStatus;
   activatedQuietly: boolean;
   lines: CapitalCallLine[];
+  payments: CapitalCallPayment[];
 }
 export type CreateCapitalCallRequest =
   | { mode: "fixed_amount"; totalCents: Cents; dueDate: IsoDate }
@@ -410,6 +424,13 @@ export interface RecordPaymentRequest {
   date: IsoDate;
   method: PaymentMethod;
   reference?: string;
+}
+
+/** A failed or returned ACH payment. At least one of returnCode and reason is required. */
+export interface PaymentReturnRequest {
+  returnCode?: string;
+  reason?: string;
+  returnedOn: IsoDate;
 }
 
 // Waterfalls and distributions
@@ -463,7 +484,12 @@ export interface DistributionLine {
   deductionCents: Cents;
   netCents: Cents;
   overrideReason: string | null;
+  /** "error": the last payment was returned and the line needs paying again. */
   paymentStatus: string | null;
+  paymentMethod?: PaymentMethod | null;
+  returnCode?: string | null;
+  failureReason?: string | null;
+  returnedOn?: IsoDate | null;
   entityId: string | null;
 }
 /** Bank details confirmed for one distribution; nothing is kept on file between distributions. */
@@ -766,6 +792,12 @@ export interface OfferingStats {
   hardCommittedCents: Cents;
   softConversionRate: DecimalString | null;
 }
+/** How investors pay a capital call. Keys are field names such as bankName and payableTo. */
+export interface FundingInstructions {
+  wire?: Record<string, string>;
+  check?: Record<string, string>;
+  achEnabled?: boolean;
+}
 export interface Offering {
   id: string;
   fundId: string;
@@ -780,7 +812,7 @@ export interface Offering {
   targetRaiseCents: Cents | null;
   softCommitLimitCents: Cents | null;
   visibility: { tags?: string[] };
-  fundingInstructions?: Record<string, string>;
+  fundingInstructions?: FundingInstructions;
   stats?: OfferingStats;
 }
 export interface OfferingInput {
@@ -844,6 +876,23 @@ export interface LpTransaction {
   entityName: string;
   amountCents: Cents;
   method: string | null;
+  /** The bank returned the payment; this entry (a negative amount) takes it back out. */
+  returned?: boolean;
+}
+export interface LpCapitalCall {
+  id: string;
+  fundName: string;
+  entityName: string;
+  dueDate: IsoDate;
+  amountCents: Cents;
+  paidCents: Cents;
+  outstandingCents: Cents;
+  /** null when nothing is owed, or the sponsor hasn't published instructions. */
+  paymentInstructions: {
+    wire: Record<string, string> | null;
+    check: Record<string, string> | null;
+    achEnabled: boolean;
+  } | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -870,6 +919,12 @@ export const authApi = {
   passkeyRegisterVerify: (body: PasskeyVerifyRequest<RegistrationResponseJSON>) =>
     apiRequest<OkResponse>("/auth/passkeys/register/verify", { body, ...noAuthRedirect }),
   stepUp: (body: StepUpRequest) => apiRequest<OkResponse>("/auth/step-up", { body, ...noAuthRedirect }),
+  forgotPassword: (email: string) =>
+    apiRequest<OkResponse>("/auth/password/forgot", { body: { email }, ...noAuthRedirect }),
+  resetPassword: (body: { token: string; password: string }) =>
+    apiRequest<OkResponse>("/auth/password/reset", { body, ...noAuthRedirect }),
+  changePassword: (body: { currentPassword: string; newPassword: string }) =>
+    apiRequest<OkResponse>("/auth/password/change", { body }),
   logout: () => apiRequest<void>("/auth/logout", { method: "POST", ...noAuthRedirect }),
 };
 
@@ -877,6 +932,33 @@ export const sessionApi = {
   me: (signal?: AbortSignal) => apiRequest<MeResponse>("/me", sig(signal)),
   switchOrganization: (body: SwitchOrganizationRequest) =>
     apiRequest<OkResponse | void>("/session/organization", { body }),
+};
+
+export interface OrganizationAccount {
+  id: string;
+  name: string;
+  slug: string;
+  createdAt: IsoDateTime;
+  adminEmails: string[];
+}
+export interface CreateOrganizationRequest {
+  organizationName: string;
+  organizationSlug: string;
+  adminEmail: string;
+  adminName: string;
+}
+/** The server operator's console (/admin). It has its own sign-in, so errors never redirect to /login. */
+export const superAdminApi = {
+  login: (body: { username: string; password: string }) =>
+    apiRequest<OkResponse>("/super-admin/login", { body, ...noAuthRedirect }),
+  logout: () => apiRequest<OkResponse>("/super-admin/logout", { method: "POST", ...noAuthRedirect }),
+  organizations: () =>
+    apiRequest<{ items: OrganizationAccount[] }>("/super-admin/organizations", noAuthRedirect),
+  createOrganization: (body: CreateOrganizationRequest) =>
+    apiRequest<{ organizationId: string; existingUser: boolean }>("/super-admin/organizations", {
+      body,
+      ...noAuthRedirect,
+    }),
 };
 
 export const contactsApi = {
@@ -918,6 +1000,11 @@ export const capitalCallsApi = {
     apiRequest<{ capitalCall: CapitalCall }>(`/v1/capital-calls/${enc(id)}/lines/${enc(lineId)}/payments`, {
       body,
     }),
+  returnPayment: (id: string, paymentId: string, body: PaymentReturnRequest) =>
+    apiRequest<{ capitalCall: CapitalCall }>(
+      `/v1/capital-calls/${enc(id)}/payments/${enc(paymentId)}/return`,
+      { body },
+    ),
   close: (id: string) => apiRequest<OkResponse>(`/v1/capital-calls/${enc(id)}/close`, { method: "POST" }),
   remove: (id: string) => apiRequest<OkResponse>(`/v1/capital-calls/${enc(id)}`, { method: "DELETE" }),
 };
@@ -1036,6 +1123,11 @@ export const distributionsApi = {
     ),
   markPaid: (id: string, body: MarkPaidRequest) =>
     apiRequest<{ distribution: Distribution }>(`/v1/distributions/${enc(id)}/mark-paid`, { body }),
+  returnPayment: (id: string, entityId: string, body: PaymentReturnRequest) =>
+    apiRequest<{ distribution: Distribution }>(
+      `/v1/distributions/${enc(id)}/entities/${enc(entityId)}/payment-return`,
+      { body },
+    ),
   exportNacha: (id: string, body: NachaExportRequest) =>
     apiFile(`/v1/distributions/${enc(id)}/exports/nacha`, { body }, `distribution-${id}.ach`),
   exportPositivePay: (id: string, issuingAccountNumber: string) =>
@@ -1124,10 +1216,17 @@ export const offeringsApi = {
   create: (body: OfferingInput) => apiRequest<{ offering: Offering }>("/v1/offerings", { body }),
   update: (id: string, body: Partial<OfferingInput>) =>
     apiRequest<{ offering: Offering }>(`/v1/offerings/${enc(id)}`, { method: "PATCH", body }),
+  setFundingInstructions: (id: string, body: FundingInstructions) =>
+    apiRequest<{ adminsNotified: number }>(`/v1/offerings/${enc(id)}/funding-instructions`, {
+      method: "PUT",
+      body,
+    }),
 };
 
 export const lpApi = {
   dashboard: (signal?: AbortSignal) => apiRequest<LpDashboard>("/v1/lp/dashboard", sig(signal)),
+  capitalCalls: (signal?: AbortSignal) =>
+    apiRequest<{ items: LpCapitalCall[] }>("/v1/lp/capital-calls", sig(signal)),
   transactions: (signal?: AbortSignal) =>
     apiRequest<{ items: LpTransaction[] }>("/v1/lp/transactions", sig(signal)),
   transactionsCsv: () => apiFile("/v1/lp/transactions", { query: { format: "csv" } }, "transactions.csv"),

@@ -77,6 +77,20 @@ async function navShares(tx: Tx, fundIds: string[]) {
   return { nav: new Map(navs.map((n) => [n.fund_id, n])), own };
 }
 
+interface FundingInstructions {
+  wire?: Record<string, string>;
+  check?: Record<string, string>;
+  achEnabled?: boolean;
+}
+
+/** Null unless there is something the investor can act on. */
+function payable(f: FundingInstructions | null) {
+  const wire = Object.keys(f?.wire ?? {}).length ? f!.wire! : null;
+  const check = Object.keys(f?.check ?? {}).length ? f!.check! : null;
+  const achEnabled = f?.achEnabled === true;
+  return wire || check || achEnabled ? { wire, check, achEnabled } : null;
+}
+
 const DIST_KINDS = new Set(["return_of_capital", "pref_paid", "profit"]);
 
 export async function portalRoutes(app: FastifyInstance) {
@@ -163,9 +177,11 @@ export async function portalRoutes(app: FastifyInstance) {
             fund_name: string;
             entity_name: string;
             method: string | null;
+            returned: boolean;
           }[]
         >`
-          SELECT l.effective_date::text AS date, l.kind, l.amount_cents, f.name AS fund_name, e.legal_name AS entity_name, l.method
+          SELECT l.effective_date::text AS date, l.kind, l.amount_cents, f.name AS fund_name, e.legal_name AS entity_name, l.method,
+                 l.reverses_entry_id IS NOT NULL AS returned
           FROM position_ledger_entries l JOIN positions p ON p.id = l.position_id JOIN funds f ON f.id = p.fund_id
           JOIN investing_entities e ON e.id = p.entity_id
           WHERE p.entity_id = ANY(${entityIds}::uuid[]) AND l.kind <> 'commitment' ORDER BY l.effective_date DESC, l.created_at DESC`;
@@ -173,9 +189,14 @@ export async function portalRoutes(app: FastifyInstance) {
       if (req.query.format === "csv") {
         const header = "date,type,fund,investing_entity,amount,method";
         const lines = rows.map((x) =>
-          [x.date, x.kind, x.fund_name, x.entity_name, formatCents(x.amount_cents), x.method ?? ""]
-            .map((c) => escapeCsvCell(String(c)))
-            .join(","),
+          [
+            ...[x.date, x.returned ? `${x.kind}_returned` : x.kind, x.fund_name, x.entity_name].map(
+              escapeCsvCell,
+            ),
+            // Not escaped: the formula guard would turn a negative amount into text.
+            formatCents(x.amount_cents),
+            escapeCsvCell(x.method ?? ""),
+          ].join(","),
         );
         return reply
           .type("text/csv")
@@ -191,8 +212,61 @@ export async function portalRoutes(app: FastifyInstance) {
           entityName: x.entity_name,
           amountCents: x.amount_cents,
           method: x.method,
+          /** The bank returned the payment; this entry takes it back out. */
+          returned: x.returned,
         })),
       };
     },
+  );
+
+  /** What the investor owes on active capital calls, and how to pay it (CAP-02/03). */
+  r.get("/lp/capital-calls", async (req) =>
+    read(req, "lp:portal", async (tx, p) => {
+      if (p.role === "lp_delegate") return { items: [] };
+      const entityIds = await lpEntityIds(tx, p);
+      const rows = await tx<
+        {
+          line_id: string;
+          fund_name: string;
+          entity_name: string;
+          due_date: string;
+          amount_cents: bigint;
+          paid_cents: bigint;
+          instructions: FundingInstructions | null;
+        }[]
+      >`
+        SELECT l.id AS line_id, f.name AS fund_name, e.legal_name AS entity_name, c.due_date::text, l.amount_cents, l.paid_cents,
+               -- The offering this investor subscribed through. Imported positions have none, so fall
+               -- back to the fund's offerings, but only when that leaves no doubt about which one.
+               coalesce(own.funding_instructions_json,
+                 (SELECT (array_agg(o.funding_instructions_json))[1] FROM offerings o
+                  WHERE o.fund_id = c.fund_id AND own.id IS NULL AND o.funding_instructions_json <> '{}'
+                  HAVING count(*) = 1)) AS instructions
+        FROM capital_call_lines l
+        JOIN capital_calls c ON c.id = l.capital_call_id
+        JOIN funds f ON f.id = c.fund_id
+        JOIN positions pos ON pos.id = l.position_id
+        JOIN investing_entities e ON e.id = pos.entity_id
+        LEFT JOIN subscriptions s ON s.id = pos.subscription_id
+        LEFT JOIN commitments cm ON cm.id = s.commitment_id
+        LEFT JOIN offerings own ON own.id = cm.offering_id
+        WHERE pos.entity_id = ANY(${entityIds}::uuid[]) AND c.status = 'active' AND l.amount_cents > 0
+        ORDER BY c.due_date, f.name, e.legal_name`;
+      return {
+        items: rows.map((x) => {
+          const outstanding = x.amount_cents - x.paid_cents;
+          return {
+            id: x.line_id,
+            fundName: x.fund_name,
+            entityName: x.entity_name,
+            dueDate: x.due_date,
+            amountCents: x.amount_cents,
+            paidCents: x.paid_cents,
+            outstandingCents: outstanding,
+            paymentInstructions: outstanding > 0n ? payable(x.instructions) : null,
+          };
+        }),
+      };
+    }),
   );
 }

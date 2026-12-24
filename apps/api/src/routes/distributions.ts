@@ -14,6 +14,13 @@ import {
 import { HttpError, badRequest, conflict, mutate, notFound, read } from "../lib/context";
 import { appendLedger, loadLedgers } from "../domain/ledger";
 import { canAccessFund, type Principal } from "../policy/policy";
+import {
+  type ReversibleEntry,
+  markPaymentsReturned,
+  notifyAdminsOfReturn,
+  paymentReturnBody,
+  reverseLedgerEntry,
+} from "../domain/paymentReturns";
 import { distributionBankDetails, eraseWhenPaid, revealForExport } from "./bankDetails";
 import { type NachaSettings, nachaSettingsSchema } from "./settings";
 import { camelRows } from "../lib/case";
@@ -111,14 +118,22 @@ async function distDetail(tx: Tx, d: DistRow) {
       legal_name: string | null;
       entity_id: string | null;
       payment_status: string | null;
+      payment_method: string | null;
+      failure_code: string | null;
+      failure_reason: string | null;
+      failed_on: string | null;
     }[]
   >`
     SELECT l.id, l.position_id, l.participant, l.tier_id, l.kind, l.amount_cents, l.deduction_cents, l.net_cents, l.override_reason, l.payment_id,
-           e.legal_name, e.id AS entity_id, pay.status AS payment_status
+           e.legal_name, e.id AS entity_id, pay.status AS payment_status, pay.method AS payment_method,
+           pay.failure_code, pay.failure_reason, pay.failed_on::text
     FROM distribution_line_items l
     LEFT JOIN positions p ON p.id = l.position_id
     LEFT JOIN investing_entities e ON e.id = p.entity_id
-    LEFT JOIN payments pay ON pay.id = l.payment_id
+    -- A returned payment is detached from its line so the line can be paid again; until it is, show it.
+    LEFT JOIN payments pay ON pay.id = coalesce(l.payment_id, (
+      SELECT x.id FROM payments x WHERE x.distribution_line_item_id = l.id AND x.status = 'error'
+      ORDER BY x.created_at DESC, x.id DESC LIMIT 1))
     WHERE l.distribution_id = ${d.id} ORDER BY l.tier_id, p.effective_date NULLS LAST, l.participant`;
   const byTier: Record<string, { lpCents: bigint; gpCents: bigint }> = {};
   for (const l of lines) {
@@ -149,6 +164,10 @@ async function distDetail(tx: Tx, d: DistRow) {
       netCents: l.net_cents,
       overrideReason: l.override_reason,
       paymentStatus: l.payment_status,
+      paymentMethod: l.payment_method,
+      returnCode: l.failure_code,
+      failureReason: l.failure_reason,
+      returnedOn: l.failed_on,
       entityId: l.entity_id,
     })),
     /** Per investor: who still needs to confirm bank details for an ACH payment (DIST-03). */
@@ -488,24 +507,81 @@ export async function distributionRoutes(app: FastifyInstance) {
               method: req.body.method,
               sourceType: "distribution_line_item",
               sourceId: l.id,
+              paymentId: pay!.id,
             });
           }
           paidCount++;
         }
         // The account numbers were only needed to send these payments.
         await eraseWhenPaid(tx, d.id);
-        const { unpaid } = one(
-          await tx<
-            { unpaid: number }[]
-          >`SELECT count(*)::int AS unpaid FROM distribution_line_items WHERE distribution_id = ${d.id} AND payment_id IS NULL`,
+        const { unpaid, returned } = one(
+          await tx<{ unpaid: number; returned: number }[]>`
+            SELECT count(*)::int AS unpaid,
+                   count(*) FILTER (WHERE EXISTS (SELECT 1 FROM payments x
+                     WHERE x.distribution_line_item_id = l.id AND x.status = 'error'))::int AS returned
+            FROM distribution_line_items l WHERE distribution_id = ${d.id} AND payment_id IS NULL`,
         );
-        const status = unpaid === 0 ? "completed" : "sending";
+        const status = unpaid === 0 ? "completed" : returned > 0 ? "partially_failed" : "sending";
         await tx`UPDATE distributions SET status = ${status} WHERE id = ${d.id}`;
         await audit({
           action: "state_change",
           objectType: "distribution",
           objectId: d.id,
           diffs: { paid_lines: paidCount, method: req.body.method, status: { from: d.status, to: status } },
+        });
+        return { distribution: await distDetail(tx, await loadDist(tx, p, d.id)) };
+      }),
+  );
+
+  /**
+   * The bank returned (or rejected) an investor's ACH payment (DIST-03 AC). An export has one ACH
+   * entry per investor, so this covers all of the investor's lines paid by ACH. The ledger entries
+   * are reversed, the lines become payable again, and the bank details are asked for afresh, since the
+   * account number was erased when the payment was recorded.
+   */
+  r.post(
+    "/distributions/:id/entities/:entityId/payment-return",
+    { schema: { params: z.object({ id: z.uuid(), entityId: z.uuid() }), body: paymentReturnBody } },
+    async (req) =>
+      mutate(req, "distribution:write", async (tx, p, audit) => {
+        const d = await loadDist(tx, p, req.params.id, true);
+        const paid = await tx<{ payment_id: string; line_id: string; amount_cents: bigint }[]>`
+          SELECT pay.id AS payment_id, l.id AS line_id, pay.amount_cents
+          FROM distribution_line_items l JOIN positions pos ON pos.id = l.position_id
+          JOIN payments pay ON pay.id = l.payment_id
+          WHERE l.distribution_id = ${d.id} AND pos.entity_id = ${req.params.entityId}
+            AND pay.method = 'ach' AND pay.status <> 'error' AND pay.amount_cents > 0`;
+        if (paid.length === 0) throw conflict("This investor has no ACH payment to return");
+        const lineIds = paid.map((x) => x.line_id);
+        const entries = await tx<ReversibleEntry[]>`
+          SELECT id, position_id, kind, amount_cents FROM position_ledger_entries l
+          WHERE source_type = 'distribution_line_item' AND source_id = ANY(${lineIds}::uuid[]) AND reverses_entry_id IS NULL
+            AND NOT EXISTS (SELECT 1 FROM position_ledger_entries x WHERE x.reverses_entry_id = l.id)`;
+        await markPaymentsReturned(
+          tx,
+          paid.map((x) => x.payment_id),
+          req.body,
+        );
+        for (const e of entries) await reverseLedgerEntry(tx, p, e, req.body);
+        await tx`UPDATE distribution_line_items SET payment_id = NULL WHERE id = ANY(${lineIds}::uuid[])`;
+        await tx`UPDATE distribution_bank_confirmations SET superseded_at = now(), account_enc = NULL,
+                   erased_at = coalesce(erased_at, now())
+                 WHERE distribution_id = ${d.id} AND entity_id = ${req.params.entityId} AND superseded_at IS NULL`;
+        await tx`UPDATE distributions SET status = 'partially_failed' WHERE id = ${d.id}`;
+        await notifyAdminsOfReturn(tx, p, { kind: "distribution", id: d.id });
+        await audit({
+          action: "payment_returned",
+          objectType: "distribution",
+          objectId: d.id,
+          diffs: {
+            entity_id: req.params.entityId,
+            amount_cents: paid.reduce((s, x) => s + x.amount_cents, 0n),
+            lines: paid.length,
+            return_code: req.body.returnCode,
+            reason: req.body.reason,
+            returned_on: req.body.returnedOn,
+            status: { from: d.status, to: "partially_failed" },
+          },
         });
         return { distribution: await distDetail(tx, await loadDist(tx, p, d.id)) };
       }),

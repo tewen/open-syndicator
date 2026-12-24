@@ -231,9 +231,10 @@ async function distributionItems(tx: Tx, p: Principal): Promise<AttentionItem[]>
     JOIN funds f ON f.id = d.fund_id
     JOIN organizations o ON o.id = d.organization_id
     LEFT JOIN (
-      SELECT li.distribution_id, count(*) AS n
+      -- Lines whose payment was returned and hasn't been made again.
+      SELECT li.distribution_id, count(DISTINCT li.id) AS n
       FROM distribution_line_items li JOIN payments pay ON pay.distribution_line_item_id = li.id
-      WHERE pay.status = 'error'
+      WHERE pay.status = 'error' AND (li.payment_id IS NULL OR li.payment_id = pay.id)
       GROUP BY li.distribution_id
     ) fp ON fp.distribution_id = d.id
     WHERE d.status IN ('draft', 'confirmed', 'authorized', 'sending', 'partially_failed') ${fundFilter(tx, p, "f.id")}
@@ -464,6 +465,7 @@ export function describeAudit(action: string, objectType: string, diffs: unknown
   const noun = NOUNS[objectType] ?? objectType.replace(/_/g, " ");
   const d = (diffs && typeof diffs === "object" ? diffs : {}) as Record<string, unknown>;
   if (action === "create" && objectType === "payment") return "Recorded a payment";
+  if (action === "payment_returned") return `Recorded a returned payment for ${noun}`;
   if (action === "create" && objectType === "organization") return "Created the organization";
   if (objectType === "document" && d.published === true) return "Published a document";
   if (objectType === "document" && d.review_status === "approved") return "Approved a document";

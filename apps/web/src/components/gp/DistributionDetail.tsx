@@ -44,6 +44,7 @@ import {
   type BankDetailsForm,
 } from "@/components/payments/BankDetails";
 import { NACHA_FIELDS } from "./nacha";
+import { PaymentReturnDialog, returnLabel } from "./PaymentReturnDialog";
 import { StatusFor } from "./status";
 import { TIER_LABEL } from "./tierLabels";
 
@@ -53,6 +54,7 @@ type DialogState =
   | { kind: "confirm" | "authorize" | "pay" | "nacha" | "positivePay" }
   | { kind: "override"; line: DistributionLine }
   | { kind: "bank"; row: DistributionBankDetails }
+  | { kind: "return"; entityId: string; legalName: string }
   | null;
 
 /** States in which investors can be asked for, and can enter, bank details. */
@@ -467,6 +469,19 @@ function NachaDialog({ dist, onClose }: { dist: Distribution; onClose: () => voi
   );
 }
 
+/** An investor's lines whose ACH payment stands. One ACH entry covers them all, so they return together. */
+function returnableLines(dist: Distribution, entityId: string | null): DistributionLine[] {
+  if (!entityId) return [];
+  return dist.lines.filter(
+    (l) =>
+      l.entityId === entityId &&
+      l.paymentMethod === "ach" &&
+      !!l.paymentStatus &&
+      l.paymentStatus !== "error" &&
+      l.netCents !== "0",
+  );
+}
+
 export function DistributionDetail({ id }: { id: string }) {
   const toast = useToast();
   const query = useQuery((s) => distributionsApi.get(id, s).then((r) => r.distribution), [id]);
@@ -513,6 +528,11 @@ export function DistributionDetail({ id }: { id: string }) {
             cell: (l) =>
               l.participant === "gp" ? (
                 <span className="text-fg-muted">—</span>
+              ) : l.paymentStatus === "error" ? (
+                <span className="flex flex-wrap items-center gap-2">
+                  <StatusFor status="returned" />
+                  <span className="text-sm text-fg-muted">{returnLabel(l.returnCode, l.failureReason)}</span>
+                </span>
               ) : (
                 <StatusFor status={l.paymentStatus ?? "unpaid"} />
               ),
@@ -644,7 +664,24 @@ export function DistributionDetail({ id }: { id: string }) {
                           ]}
                         />
                       )
-                    : undefined
+                    : (l) =>
+                        returnableLines(dist, l.entityId).includes(l) ? (
+                          <ActionMenu
+                            label={`Actions for ${l.legalName ?? "line"}`}
+                            items={[
+                              {
+                                id: "return",
+                                label: "Record ACH return",
+                                onSelect: () =>
+                                  setDialog({
+                                    kind: "return",
+                                    entityId: l.entityId!,
+                                    legalName: l.legalName ?? "this investor",
+                                  }),
+                              },
+                            ]}
+                          />
+                        ) : null
                 }
               />
             </section>
@@ -655,6 +692,21 @@ export function DistributionDetail({ id }: { id: string }) {
                 line={dialog.line}
                 onClose={close}
                 onDone={(d) => updated(d, "Line updated")}
+              />
+            ) : null}
+            {dialog?.kind === "return" ? (
+              <PaymentReturnDialog
+                title={`Record returned payment to ${dialog.legalName}`}
+                description={`Covers the investor's whole ACH payment of ${formatCents(
+                  returnableLines(dist, dialog.entityId).reduce((s, l) => sumCents(s, l.netCents), "0"),
+                )}. It comes off their distributions, and they'll need to confirm bank details again before you can repay them by ACH.`}
+                onClose={close}
+                onSubmit={async (body) =>
+                  updated(
+                    (await distributionsApi.returnPayment(dist.id, dialog.entityId, body)).distribution,
+                    "Return recorded",
+                  )
+                }
               />
             ) : null}
             {dialog?.kind === "nacha" ? <NachaDialog dist={dist} onClose={close} /> : null}

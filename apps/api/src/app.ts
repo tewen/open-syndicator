@@ -17,6 +17,7 @@ import type { Config } from "./config";
 import { SESSION_COOKIE, loadSession } from "./auth/sessions";
 import { loadPrincipal, sendError } from "./lib/context";
 import { authRoutes } from "./routes/auth";
+import { superAdminRoutes } from "./routes/superAdmin";
 import { crmRoutes } from "./routes/crm";
 import { fundRoutes } from "./routes/funds";
 import { auditRoutes } from "./routes/audit";
@@ -125,6 +126,7 @@ export async function buildApp({
 
   app.get("/health", async () => ({ ok: true }));
   await app.register(authRoutes);
+  await app.register(superAdminRoutes);
   await app.register(crmRoutes, { prefix: "/v1" });
   await app.register(fundRoutes, { prefix: "/v1" });
   await app.register(auditRoutes, { prefix: "/v1" });

@@ -16,6 +16,7 @@ const GLOBAL_TABLES: Record<string, string> = {
   users: "global identity so one LP login spans sponsors (PORT-02)",
   webauthn_credentials: "belongs to a global user",
   sessions: "belongs to a global user",
+  password_resets: "belongs to a global user",
 };
 
 let owner: Sql;

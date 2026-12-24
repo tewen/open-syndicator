@@ -128,6 +128,20 @@ const call = {
       status: "unpaid",
     },
   ],
+  payments: [
+    {
+      id: "pay1",
+      lineId: "l1",
+      amountCents: "625000",
+      method: "ach",
+      reference: null,
+      receivedOn: "2026-12-10",
+      status: "success",
+      returnCode: null,
+      failureReason: null,
+      returnedOn: null,
+    },
+  ],
 };
 
 const plan = {
@@ -424,6 +438,28 @@ const lpHoldings = [
   },
 ];
 
+const lpCapitalCalls = [
+  {
+    id: "l1",
+    fundName: "Riverside Apartments LLC",
+    entityName: "Morgan Family Trust",
+    dueDate: "2099-01-15",
+    amountCents: "2500000",
+    paidCents: "500000",
+    outstandingCents: "2000000",
+    paymentInstructions: {
+      wire: {
+        bankName: "First Example Bank",
+        accountName: "Riverside Apartments LLC",
+        routingNumber: "021000021",
+        accountNumber: "5550001111",
+      },
+      check: { payableTo: "Riverside Apartments LLC", mailTo: "1 Main St\nSpringfield, IL 62701" },
+      achEnabled: false,
+    },
+  },
+];
+
 /** GP dashboard: one item of each common kind, two funds, and recent activity. */
 export const dashboard = {
   totals: {
@@ -633,6 +669,18 @@ export async function mockApi(
     if (m(/^\/v1\/funds\/[^/]+\/capital-calls$/) && method === "GET")
       return json(route, 200, { items: [call] });
     if (m(/^\/v1\/capital-calls\/[^/]+$/) && method === "GET") return json(route, 200, { capitalCall: call });
+    if (m(/^\/v1\/capital-calls\/[^/]+\/payments\/pay1\/return$/) && method === "POST")
+      return json(route, 200, {
+        capitalCall: {
+          ...call,
+          paidCents: "0",
+          lines: call.lines.map((l) => ({ ...l, paidCents: "0", status: "unpaid" })),
+          payments: [{ ...call.payments[0], status: "error", ...(body as object) }],
+        },
+      });
+    if (m(/^\/v1\/offerings\/[^/]+\/funding-instructions$/) && method === "PUT")
+      return json(route, 200, { ok: true, adminsNotified: 1 });
+    if (path === "/v1/lp/capital-calls") return json(route, 200, { items: lpCapitalCalls });
     if (m(/^\/v1\/funds\/[^/]+\/waterfall-plans$/) && method === "GET")
       return json(route, 200, { items: [plan] });
     if (m(/^\/v1\/funds\/[^/]+\/distributions$/) && method === "GET")

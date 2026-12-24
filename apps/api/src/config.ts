@@ -17,8 +17,10 @@ export interface Config {
   loginRateLimit: number;
   /** Public form submissions per minute per IP (10/min). */
   publicRateLimit: number;
-  /** Open self-service signup (POST /auth/signup). Off by default; use `pnpm create-admin` instead. */
+  /** Open self-service signup (POST /auth/signup). Off by default; the super admin creates organizations instead. */
   allowSignup: boolean;
+  /** The server operator, who creates organizations at /admin. Null (either variable unset) turns it off. */
+  superAdmin: { username: string; password: string } | null;
   /** ClamAV daemon for upload scanning. Null: uploads get only the PDF header check. */
   clamav: { host: string; port: number } | null;
   /** Private object storage (any S3-compatible service). Null in development uses the local disk store. */
@@ -35,6 +37,20 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
   const v = env[name];
   if (!v) throw new Error(`${name} is required`);
   return v;
+}
+
+const MIN_SUPER_ADMIN_PASSWORD = 16;
+
+/** Refuses to start on a half-configured or weak super admin rather than silently ignoring it. */
+function loadSuperAdmin(env: NodeJS.ProcessEnv): Config["superAdmin"] {
+  const username = env.SUPER_ADMIN_USERNAME;
+  const password = env.SUPER_ADMIN_PASSWORD;
+  if (!username && !password) return null;
+  if (!username || !password)
+    throw new Error("Set both SUPER_ADMIN_USERNAME and SUPER_ADMIN_PASSWORD, or neither");
+  if (password.length < MIN_SUPER_ADMIN_PASSWORD)
+    throw new Error(`SUPER_ADMIN_PASSWORD must be at least ${MIN_SUPER_ADMIN_PASSWORD} characters`);
+  return { username, password };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -58,6 +74,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     loginRateLimit: Number(env.LOGIN_RATE_LIMIT ?? 5),
     publicRateLimit: Number(env.PUBLIC_RATE_LIMIT ?? 10),
     allowSignup: env.ALLOW_SIGNUP === "true",
+    superAdmin: loadSuperAdmin(env),
     clamav: env.CLAMAV_HOST ? { host: env.CLAMAV_HOST, port: Number(env.CLAMAV_PORT ?? 3310) } : null,
     s3:
       env.S3_BUCKET && env.S3_ACCESS_KEY && env.S3_SECRET_KEY

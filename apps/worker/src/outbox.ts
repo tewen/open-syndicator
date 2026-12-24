@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { withTenant, type Sql } from "@os/db";
+import { passwordResetToken } from "@os/api";
 import type { Transporter } from "nodemailer";
 import { renderEmail } from "./templates";
 
@@ -11,7 +12,7 @@ import { renderEmail } from "./templates";
 export async function drainOutbox(
   sql: Sql,
   mailer: Transporter,
-  opts: { from: string; appOrigin: string; limit?: number },
+  opts: { from: string; appOrigin: string; sessionSecret: Buffer; limit?: number },
 ) {
   const due = await sql<
     { organization_id: string; id: string }[]
@@ -45,7 +46,13 @@ export async function drainOutbox(
         return;
       }
       try {
-        const msg = renderEmail(row.template, row.data_json, {
+        // Only the reset's id is stored; the link's token is derived here (auth/passwordReset.ts).
+        const { resetId } = row.data_json;
+        const data =
+          typeof resetId === "string"
+            ? { ...row.data_json, resetToken: passwordResetToken(opts.sessionSecret, resetId) }
+            : row.data_json;
+        const msg = renderEmail(row.template, data, {
           orgName: row.org_name,
           appOrigin: opts.appOrigin,
         });

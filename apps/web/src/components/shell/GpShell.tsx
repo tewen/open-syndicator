@@ -69,6 +69,14 @@ function MoreSheet() {
           {me ? (
             <p className="mb-1 truncate px-1 text-sm text-fg-muted">Signed in as {me.user.email}</p>
           ) : null}
+          <Link
+            href="/app/account"
+            onClick={() => setOpen(false)}
+            className="-mx-2 flex min-h-12 items-center gap-3 rounded-lg px-3 text-base text-fg no-underline hover:bg-surface-2"
+          >
+            <Icon name="profile" />
+            Your account
+          </Link>
           <button
             type="button"
             onClick={() => void signOut()}
@@ -112,7 +120,11 @@ export function GpShell({ children }: { children: ReactNode }) {
           </ul>
         </nav>
         <div className="border-t border-border p-3">
-          {status === "loading" ? <Skeleton className="h-11 w-full" /> : <UserMenu align="start" />}
+          {status === "loading" ? (
+            <Skeleton className="h-11 w-full" />
+          ) : (
+            <UserMenu align="start" profileHref="/app/account" />
+          )}
         </div>
       </aside>
 

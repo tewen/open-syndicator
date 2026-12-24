@@ -17,10 +17,21 @@ export function LpHome() {
   const dashboard = useQuery((s) => lpApi.dashboard(s), []);
   const updates = useQuery((s) => lpApi.updates(s), []);
   const bank = useQuery((s) => lpApi.bankDetails(s), []);
+  const calls = useQuery((s) => lpApi.capitalCalls(s), []);
+  const due = calls.data?.items.filter((c) => c.outstandingCents !== "0") ?? [];
   const bankNeeded = bank.data?.items.filter((i) => i.bankDetails.state === "needed").length ?? 0;
 
   return (
     <div className="flex flex-col gap-6">
+      {due.length > 0 ? (
+        <Card
+          title={due.length === 1 ? "Capital call due" : `${due.length} capital calls due`}
+          description={due
+            .map((c) => `${c.fundName}: ${formatCents(c.outstandingCents)} by ${formatDate(c.dueDate)}`)
+            .join(" · ")}
+          actions={<ButtonLink href="/portal/investments">See how to pay</ButtonLink>}
+        />
+      ) : null}
       {bankNeeded > 0 ? (
         <Card
           title="Confirm your bank details"

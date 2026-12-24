@@ -17,6 +17,12 @@ import {
   verifyPassword,
 } from "../auth/password";
 import {
+  MAX_RESETS_PER_HOUR,
+  RESET_MINUTES,
+  createPasswordReset,
+  verifyPasswordResetToken,
+} from "../auth/passwordReset";
+import {
   SESSION_COOKIE,
   type SessionRow,
   createSession,
@@ -130,6 +136,21 @@ export async function authRoutes(app: FastifyInstance) {
         ),
       );
     }
+  }
+
+  /**
+   * Queue an account email. The outbox is per organization, so it goes out in the name of the user's
+   * first one; a user with no active membership has nothing to sign in to and gets no email.
+   */
+  async function emailUser(userId: string, email: string, template: string, data: Record<string, string>) {
+    const [m] = await memberships(userId);
+    if (!m) return;
+    await withTenant(
+      sql,
+      { orgId: m.organization_id, userId },
+      (tx) => tx`INSERT INTO email_outbox (organization_id, to_email, template, data_json)
+                 VALUES (${m.organization_id}, ${email}, ${template}, ${tx.json(data)})`,
+    );
   }
 
   function idleFor(ms: MembershipSummary[]): number {
@@ -261,6 +282,95 @@ export async function authRoutes(app: FastifyInstance) {
     await auditUserEvent(req, u.id, "login", { method: "password" });
     return { mfaRequired: false, mfaEnrollmentRequired: isGp };
   });
+
+  // ---- Forgotten password: email a link, then set a new password with it -----------------------
+  r.post(
+    "/auth/password/forgot",
+    { ...loginLimit, schema: { body: z.object({ email: z.email().max(320) }) } },
+    async (req) => {
+      const request = async () => {
+        const [u] = await sql<{ id: string; email: string; recent: number }[]>`
+          SELECT u.id, u.email, (SELECT count(*)::int FROM password_resets p
+                                 WHERE p.user_id = u.id AND p.created_at > now() - interval '1 hour') AS recent
+          FROM users u WHERE u.email_normalized = lower(btrim(${req.body.email}))`;
+        if (!u || u.recent >= MAX_RESETS_PER_HOUR) return;
+        const resetId = await sql.begin((tx) =>
+          createPasswordReset(tx, { userId: u.id, minutes: RESET_MINUTES, ip: req.ip }),
+        );
+        await emailUser(u.id, u.email, "password_reset", { resetId });
+      };
+      // The same answer, after the same minimum time, whether or not the account exists.
+      await Promise.all([request(), new Promise((done) => setTimeout(done, 250))]);
+      return { ok: true };
+    },
+  );
+
+  r.post(
+    "/auth/password/reset",
+    {
+      ...loginLimit,
+      schema: {
+        body: z.object({
+          token: z.string().max(200),
+          password: z.string().min(MIN_PASSWORD_LENGTH).max(1024),
+        }),
+      },
+    },
+    async (req) => {
+      const invalid = () =>
+        new HttpError(400, "reset_invalid", "This link has expired or was already used. Request a new one.");
+      const resetId = verifyPasswordResetToken(config.sessionSecret, req.body.token);
+      if (!resetId) throw invalid();
+      const passwordHash = await hashPassword(req.body.password);
+      const user = await sql.begin(async (tx) => {
+        const [reset] = await tx<{ user_id: string }[]>`
+          UPDATE password_resets SET used_at = now()
+          WHERE id = ${resetId} AND used_at IS NULL AND expires_at > now() RETURNING user_id`;
+        if (!reset) throw invalid();
+        const [u] = await tx<{ id: string; email: string }[]>`
+          UPDATE users SET password_hash = ${passwordHash}, failed_login_count = 0, locked_until = NULL,
+                 email_verified_at = coalesce(email_verified_at, now())
+          WHERE id = ${reset.user_id} RETURNING id, email`;
+        // Any other outstanding link stops working, and everyone signed in as this user is signed out.
+        await tx`UPDATE password_resets SET used_at = now() WHERE user_id = ${u!.id} AND used_at IS NULL`;
+        await tx`UPDATE sessions SET revoked_at = now() WHERE user_id = ${u!.id} AND revoked_at IS NULL`;
+        return u!;
+      });
+      await auditUserEvent(req, user.id, "update", { password: { to: "reset" } });
+      await emailUser(user.id, user.email, "password_changed", {});
+      // No session: they sign in with the new password, and their second factor still applies.
+      return { ok: true };
+    },
+  );
+
+  r.post(
+    "/auth/password/change",
+    {
+      ...loginLimit,
+      schema: {
+        body: z.object({
+          currentPassword: z.string().min(1).max(1024),
+          newPassword: z.string().min(MIN_PASSWORD_LENGTH).max(1024),
+        }),
+      },
+    },
+    async (req, reply) => {
+      const s = requireSession(req, "full");
+      const [u] = await sql<UserRow[]>`SELECT * FROM users WHERE id = ${s.user_id}`;
+      if (!u!.password_hash || !(await verifyPassword(u!.password_hash, req.body.currentPassword)))
+        throw new HttpError(400, "wrong_password", "Your current password is incorrect");
+      if (req.body.newPassword === req.body.currentPassword)
+        throw badRequest("Choose a password that's different from your current one", "same_password");
+      await sql`UPDATE users SET password_hash = ${await hashPassword(req.body.newPassword)} WHERE id = ${u!.id}`;
+      await sql`UPDATE password_resets SET used_at = now() WHERE user_id = ${u!.id} AND used_at IS NULL`;
+      await revokeUserSessions(sql, u!.id, s.id);
+      const { token } = await rotateSession(sql, s.id, {});
+      setSessionCookie(reply, token);
+      await auditUserEvent(req, u!.id, "update", { password: { to: "changed" } });
+      await emailUser(u!.id, u!.email, "password_changed", {});
+      return { ok: true };
+    },
+  );
 
   // ---- Second factor: TOTP ---------------------------------------------------------------------
   r.post(

@@ -6,6 +6,13 @@ import { one, type Tx } from "@os/db";
 import { allocateCapitalCall } from "@os/finance";
 import { badRequest, conflict, mutate, notFound, read } from "../lib/context";
 import { appendLedger } from "../domain/ledger";
+import {
+  type ReversibleEntry,
+  markPaymentsReturned,
+  notifyAdminsOfReturn,
+  paymentReturnBody,
+  reverseLedgerEntry,
+} from "../domain/paymentReturns";
 import { canAccessFund, type Principal } from "../policy/policy";
 
 /** CAP-02 capital calls and CAP-03 manual funding. */
@@ -49,6 +56,24 @@ async function callDetail(tx: Tx, c: CallRow) {
     SELECT l.id, l.position_id, e.legal_name, l.amount_cents, l.paid_cents, l.status, p.unfunded_cents
     FROM capital_call_lines l JOIN positions p ON p.id = l.position_id JOIN investing_entities e ON e.id = p.entity_id
     WHERE l.capital_call_id = ${c.id} ORDER BY p.effective_date, p.id`;
+  const payments = await tx<
+    {
+      id: string;
+      line_id: string;
+      amount_cents: bigint;
+      method: string;
+      reference: string | null;
+      received_on: string | null;
+      status: string;
+      failure_code: string | null;
+      failure_reason: string | null;
+      failed_on: string | null;
+    }[]
+  >`
+    SELECT pay.id, pay.capital_call_line_id AS line_id, pay.amount_cents, pay.method, pay.provider_ref AS reference,
+           pay.received_on::text, pay.status, pay.failure_code, pay.failure_reason, pay.failed_on::text
+    FROM payments pay JOIN capital_call_lines l ON l.id = pay.capital_call_line_id
+    WHERE l.capital_call_id = ${c.id} ORDER BY pay.created_at, pay.id`;
   const total = lines.reduce((s, l) => s + l.amount_cents, 0n);
   const paid = lines.reduce((s, l) => s + l.paid_cents, 0n);
   return {
@@ -68,6 +93,18 @@ async function callDetail(tx: Tx, c: CallRow) {
       amountCents: l.amount_cents,
       paidCents: l.paid_cents,
       status: l.status,
+    })),
+    payments: payments.map((x) => ({
+      id: x.id,
+      lineId: x.line_id,
+      amountCents: x.amount_cents,
+      method: x.method,
+      reference: x.reference,
+      receivedOn: x.received_on,
+      status: x.status,
+      returnCode: x.failure_code,
+      failureReason: x.failure_reason,
+      returnedOn: x.failed_on,
     })),
   };
 }
@@ -275,8 +312,9 @@ export async function capitalCallRoutes(app: FastifyInstance) {
         const paid = line.paid_cents + amount;
         await tx`UPDATE capital_call_lines SET paid_cents = ${paid.toString()}, status = ${paid === line.amount_cents ? "paid" : "partial"} WHERE id = ${line.id}`;
         const [payment] = await tx<{ id: string }[]>`
-          INSERT INTO payments (organization_id, direction, method, amount_cents, provider_ref, status)
-          VALUES (${p.organizationId}, 'inbound', ${req.body.method}, ${amount.toString()}, ${req.body.reference ?? null}, 'success') RETURNING id`;
+          INSERT INTO payments (organization_id, direction, method, amount_cents, provider_ref, status, capital_call_line_id, received_on)
+          VALUES (${p.organizationId}, 'inbound', ${req.body.method}, ${amount.toString()}, ${req.body.reference ?? null}, 'success',
+                  ${line.id}, ${req.body.date}) RETURNING id`;
         await appendLedger(tx, p, {
           positionId: line.position_id,
           kind: "contribution",
@@ -285,6 +323,7 @@ export async function capitalCallRoutes(app: FastifyInstance) {
           method: req.body.method,
           sourceType: "capital_call_line",
           sourceId: line.id,
+          paymentId: payment!.id,
         });
         await audit({
           action: "create",
@@ -293,6 +332,50 @@ export async function capitalCallRoutes(app: FastifyInstance) {
           diffs: { capital_call_line: line.id, amount_cents: amount, method: req.body.method },
         });
         return { capitalCall: await callDetail(tx, c) };
+      }),
+  );
+
+  /**
+   * An investor's ACH payment was returned by the bank: the amount is due again and the contribution
+   * is reversed. Returns can arrive after the call was closed, which reopens it.
+   */
+  r.post(
+    "/capital-calls/:id/payments/:paymentId/return",
+    { schema: { params: z.object({ id: z.uuid(), paymentId: z.uuid() }), body: paymentReturnBody } },
+    async (req) =>
+      mutate(req, "funding:record", async (tx, p, audit) => {
+        const c = await loadCall(tx, p, req.params.id, true);
+        const [pay] = await tx<{ id: string; line_id: string; amount_cents: bigint; status: string }[]>`
+          SELECT pay.id, l.id AS line_id, pay.amount_cents, pay.status
+          FROM payments pay JOIN capital_call_lines l ON l.id = pay.capital_call_line_id
+          WHERE pay.id = ${req.params.paymentId} AND l.capital_call_id = ${c.id} AND pay.method = 'ach' FOR UPDATE`;
+        if (!pay) throw notFound();
+        if (pay.status === "error") throw conflict("This payment is already recorded as returned");
+        const [entry] = await tx<ReversibleEntry[]>`
+          SELECT id, position_id, kind, amount_cents FROM position_ledger_entries
+          WHERE payment_id = ${pay.id} AND reverses_entry_id IS NULL`;
+        if (!entry) throw new Error(`Payment ${pay.id} has no ledger entry`);
+        await markPaymentsReturned(tx, [pay.id], req.body);
+        await reverseLedgerEntry(tx, p, entry, req.body);
+        await tx`UPDATE capital_call_lines SET paid_cents = paid_cents - ${pay.amount_cents.toString()},
+                   status = CASE WHEN paid_cents = ${pay.amount_cents.toString()} THEN 'unpaid' ELSE 'partial' END
+                 WHERE id = ${pay.line_id}`;
+        await tx`UPDATE capital_calls SET status = 'active' WHERE id = ${c.id}`;
+        await notifyAdminsOfReturn(tx, p, { kind: "capital_call", id: c.id });
+        await audit({
+          action: "payment_returned",
+          objectType: "capital_call",
+          objectId: c.id,
+          diffs: {
+            payment_id: pay.id,
+            amount_cents: pay.amount_cents,
+            return_code: req.body.returnCode,
+            reason: req.body.reason,
+            returned_on: req.body.returnedOn,
+            ...(c.status === "closed" ? { status: { from: "closed", to: "active" } } : {}),
+          },
+        });
+        return { capitalCall: await callDetail(tx, await loadCall(tx, p, c.id)) };
       }),
   );
 
@@ -320,7 +403,11 @@ export async function capitalCallRoutes(app: FastifyInstance) {
           { paid: bigint }[]
         >`SELECT coalesce(sum(paid_cents), 0)::bigint AS paid FROM capital_call_lines WHERE capital_call_id = ${c.id}`,
       );
-      if (paid > 0n) throw conflict("This call has received funding and can't be deleted");
+      // A returned payment leaves nothing paid, but its history has to stay.
+      const [payment] = await tx`
+        SELECT 1 FROM payments pay JOIN capital_call_lines l ON l.id = pay.capital_call_line_id
+        WHERE l.capital_call_id = ${c.id} LIMIT 1`;
+      if (paid > 0n || payment) throw conflict("This call has received funding and can't be deleted");
       await tx`DELETE FROM capital_calls WHERE id = ${c.id}`;
       await audit({
         action: "delete",

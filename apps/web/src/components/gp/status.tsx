@@ -20,6 +20,8 @@ const TONES: Record<string, Tone> = {
   mailed: "info",
   manual: "success",
   error: "danger",
+  returned: "danger",
+  received: "success",
   scheduled: "info",
   sent: "success",
   clean: "success",

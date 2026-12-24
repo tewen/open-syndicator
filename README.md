@@ -43,8 +43,9 @@ The demo seed prints a GP admin login with a TOTP secret (add it to any authenti
 an LP login. Set `DEMO_PASSWORD` to use your own password for both instead of random ones (dev
 only), and `DEMO_SLUG` to create more than one demo org.
 
-To create a real organization and its first admin (self-service signup is off unless
-`ALLOW_SIGNUP=true`):
+Self-service signup is off unless `ALLOW_SIGNUP=true`. To create real organizations, set
+`SUPER_ADMIN_USERNAME` and `SUPER_ADMIN_PASSWORD` in `.env` and sign in at `/admin`, or use the
+command line:
 
 ```sh
 pnpm create-admin --email you@example.com --name "Your Name" --org "Example Capital" --slug example

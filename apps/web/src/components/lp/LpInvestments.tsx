@@ -13,6 +13,7 @@ import { formatDate, humanize } from "@/lib/format";
 import { formatCents } from "@/lib/money";
 import { useQuery } from "@/lib/use-query";
 import { TRANSACTION_LABEL } from "./labels";
+import { LpCapitalCalls } from "./LpCapitalCalls";
 import { LpSubscriptions } from "./LpSubscriptions";
 
 const holdingColumns: Column<LpHolding>[] = [
@@ -34,7 +35,11 @@ const holdingColumns: Column<LpHolding>[] = [
 
 const txColumns: Column<LpTransaction & { key: string }>[] = [
   { id: "date", header: "Date", primary: true, cell: (t) => formatDate(t.date) },
-  { id: "type", header: "Type", cell: (t) => TRANSACTION_LABEL[t.type] ?? humanize(t.type) },
+  {
+    id: "type",
+    header: "Type",
+    cell: (t) => `${TRANSACTION_LABEL[t.type] ?? humanize(t.type)}${t.returned ? " (payment returned)" : ""}`,
+  },
   { id: "fund", header: "Investment", cell: (t) => t.fundName },
   { id: "entity", header: "Investing as", cell: (t) => t.entityName, hideOnMobile: true },
   { id: "method", header: "Method", cell: (t) => (t.method ? humanize(t.method) : "—"), hideOnMobile: true },
@@ -49,6 +54,8 @@ export function LpInvestments() {
 
   return (
     <div className="flex flex-col gap-8">
+      <LpCapitalCalls />
+
       <section aria-labelledby="holdings-h" className="flex flex-col gap-3">
         <h2 id="holdings-h" className="text-lg font-semibold">
           Holdings

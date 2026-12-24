@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import nodemailer from "nodemailer";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { passwordResetToken } from "@os/api";
 import { createPool, migrate, withTenant } from "@os/db";
 import { seedOrg } from "../../../packages/db/test/fixtures";
 import { drainOutbox } from "../src/outbox";
@@ -37,6 +38,12 @@ describe("templates", () => {
     expect(m.text).toContain("https://portal.example.test/invite/abc");
     expect(m.text).not.toContain("evil");
   });
+  it("puts the reset token in the link's fragment, and only links to sign-in without one", () => {
+    const reset = renderEmail("password_reset", { resetToken: "id.mac" }, ctx);
+    expect(reset.text).toContain("https://portal.example.test/reset-password#token=id.mac\n");
+    expect(renderEmail("account_ready", { resetToken: "id.mac" }, ctx).text).toContain("#token=id.mac");
+    expect(renderEmail("account_ready", {}, ctx).text).toContain("https://portal.example.test/login\n");
+  });
   it("rejects unknown templates", () => expect(() => renderEmail("nope", {}, ctx)).toThrow());
 });
 
@@ -55,6 +62,30 @@ describe("outbox drain", () => {
     await owner`INSERT INTO email_outbox (organization_id, to_email, template, is_marketing) VALUES (${orgId}, 'optout@example.test', 'document_published', true)`;
   });
 
+  it("derives a working reset link from the stored id when it sends", async () => {
+    const secret = Buffer.alloc(32, 1);
+    const resetId = "01900000-0000-7000-8000-000000000001";
+    await owner`INSERT INTO email_outbox (organization_id, to_email, template, data_json)
+                VALUES (${orgId}, 'reset@example.test', 'password_reset', ${owner.json({ resetId })})`;
+    const texts = new Map<string, string>();
+    const mailer = {
+      sendMail: async (m: { to: string; text: string }) => void texts.set(m.to, m.text),
+    } as unknown as Parameters<typeof drainOutbox>[1];
+    // Only this email: the next test counts the others.
+    await owner`UPDATE email_outbox SET send_after = now() + interval '1 hour'
+                WHERE organization_id = ${orgId} AND template <> 'password_reset'`;
+    await drainOutbox(app, mailer, {
+      from: "test@example.test",
+      appOrigin: "http://localhost:3000",
+      sessionSecret: secret,
+      limit: 500,
+    });
+    await owner`UPDATE email_outbox SET send_after = now()
+                WHERE organization_id = ${orgId} AND template <> 'password_reset'`;
+    const token = /#token=(\S+)/.exec(texts.get("reset@example.test")!)![1]!;
+    expect(token).toBe(passwordResetToken(secret, resetId));
+  });
+
   it("sends due mail once, suppresses marketing to unsubscribed contacts, and backs off failures", async () => {
     const mailer = nodemailer.createTransport({ jsonTransport: true });
     const sent: string[] = [];
@@ -68,6 +99,7 @@ describe("outbox drain", () => {
     await drainOutbox(app, mailer, {
       from: "test@example.test",
       appOrigin: "http://localhost:3000",
+      sessionSecret: Buffer.alloc(32, 1),
       limit: 500,
     });
     const ours = ["lp@example.test", "optout@example.test", "bad@example.test"];
@@ -98,6 +130,7 @@ describe("outbox drain", () => {
     await drainOutbox(app, mailer, {
       from: "test@example.test",
       appOrigin: "http://localhost:3000",
+      sessionSecret: Buffer.alloc(32, 1),
       limit: 500,
     });
     expect(sent.filter((t) => ours.includes(t))).toEqual([]);

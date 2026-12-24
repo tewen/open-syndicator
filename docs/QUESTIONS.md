@@ -55,8 +55,9 @@ could continue; answer or override any of them and I'll adjust.
     payment exports, bank accounts, wire instructions, LP bank details) need a step-up with an
     authenticator code or passkey (`step_up_mfa_required`). A password step-up still covers report
     and audit exports. LPs without a second factor are sent to set one up first.
-20. ~~Self-serve signup~~ **Answered:** `ALLOW_SIGNUP` (default off). Self-hosted installs create
-    the first organization and admin with `pnpm create-admin`.
+20. ~~Self-serve signup~~ **Answered:** `ALLOW_SIGNUP` (default off). The super admin
+    (`SUPER_ADMIN_USERNAME`/`SUPER_ADMIN_PASSWORD`) creates organizations and their first admins at
+    `/admin`; `pnpm create-admin` does the same from the command line.
 21. ~~LP session idle timeout~~ **Answered:** keep 60 minutes for LPs, 30 for GPs, 12 hours
     absolute.
 

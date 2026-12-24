@@ -22,6 +22,11 @@ services:
     <<: *app
     build: { context: ., target: migrate }
     image: open-syndicator-migrate:${IMAGE_TAG:-latest}
+    environment:
+      NODE_ENV: production
+      # Only the API signs the super admin in.
+      SUPER_ADMIN_USERNAME: ""
+      SUPER_ADMIN_PASSWORD: ""
     restart: "no"
 
   api:
@@ -41,6 +46,11 @@ services:
     <<: *app
     build: { context: ., target: worker }
     image: open-syndicator-worker:${IMAGE_TAG:-latest}
+    environment:
+      NODE_ENV: production
+      # Only the API signs the super admin in.
+      SUPER_ADMIN_USERNAME: ""
+      SUPER_ADMIN_PASSWORD: ""
     depends_on:
       migrate: { condition: service_completed_successfully }
 

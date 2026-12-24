@@ -113,6 +113,7 @@ which is suitable for production, but every other value it writes is a developme
 | `MAIL_FROM`                                                               | `Example Capital <investors@example.com>`                           |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | your bucket (see R2 below)                                          |
 | `CLAMAV_HOST`                                                             | `clamav` if you run the scan profile                                |
+| `SUPER_ADMIN_USERNAME`, `SUPER_ADMIN_PASSWORD`                            | your choice, and `openssl rand -base64 24` (see section 8)          |
 | `ALLOW_SIGNUP`                                                            | leave `false`                                                       |
 
 Delete the `TEST_DATABASE_*` lines. The compose file sets `NODE_ENV=production`, hides
@@ -122,7 +123,7 @@ container no env file at all.
 **Keys.** `KEK_BASE64` encrypts tax IDs and `HMAC_KEY_BASE64` indexes them: lose either and those
 fields are gone for good; change either and existing values become unreadable. Store both in a
 password manager or secret store, separately from database backups. Changing `SESSION_SECRET`
-signs everyone out.
+signs everyone out and breaks password links already emailed. The api and worker must share it.
 
 **Origins and WebAuthn.** Everything is served from one origin, `APP_ORIGIN`: the browser calls
 `/api/...` on the web app, which forwards to the API, so cookies stay first-party. An `https://`
@@ -192,9 +193,20 @@ The first start downloads signatures (a few minutes). Scanning fails closed: whi
 or still starting, uploads are marked as errors and cannot be published, so only set
 `CLAMAV_HOST` when the `scan` profile is running.
 
-## 8. The first admin
+## 8. Creating accounts
 
-Self-service signup is off. Create your organization and its first admin inside the api container:
+Self-service signup is off, so the super admin creates each organization. Set
+`SUPER_ADMIN_USERNAME` and `SUPER_ADMIN_PASSWORD` (at least 16 characters), restart the api, sign in
+at `APP_ORIGIN/admin` and enter the organization and its first admin. That person is emailed a link,
+valid for 7 days, to choose a password; they then enroll an authenticator app or passkey, which GP
+roles require. If the link expires, "Forgot password?" on the sign-in page sends a new one. Email
+(section 5) must be working.
+
+The super admin can only list and create organizations; it can't open one or read its data. It has
+no second factor, so use a long random password. To limit who can reach it, restrict `/admin` and
+`/api/super-admin/*` to your own addresses in the reverse proxy. Unset both variables to turn it off.
+
+You can also create an organization without email, inside the api container:
 
 ```sh
 docker compose -f docker-compose.prod.yml exec api \

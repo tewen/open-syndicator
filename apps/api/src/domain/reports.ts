@@ -279,14 +279,17 @@ const cell = (v: string | number | bigint | null, money: boolean): Cell =>
 
 function toCsv(t: Table): Uint8Array {
   const lines = [
-    t.header,
+    t.header.map(escapeCsvCell),
     ...t.rows.map((r) =>
-      r.map((v, i) =>
-        v === null ? "" : typeof v === "bigint" && t.money.includes(i) ? formatCents(v) : String(v),
-      ),
+      r.map((v, i) => {
+        if (v === null) return "";
+        // Amounts skip the formula guard, which would turn a negative one into text.
+        if (typeof v === "bigint" && t.money.includes(i)) return formatCents(v);
+        return escapeCsvCell(String(v));
+      }),
     ),
   ];
-  return strToU8(lines.map((r) => r.map((c) => escapeCsvCell(String(c))).join(",")).join("\r\n") + "\r\n");
+  return strToU8(lines.map((r) => r.join(",")).join("\r\n") + "\r\n");
 }
 
 function toXlsx(name: string, t: Table): Uint8Array {

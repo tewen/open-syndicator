@@ -22,10 +22,34 @@ function link(ctx: Ctx, path: string) {
 const footer = (ctx: Ctx) =>
   `\n\n— ${ctx.orgName}\nSent via Open Syndicator. Sign in to the investor portal to see details.`;
 
+/** The token goes in the fragment, which browsers never send to a server or in a Referer header. */
+const resetLink = (d: Data, ctx: Ctx) => link(ctx, `/reset-password#token=${str(d.resetToken)}`);
+
 const TEMPLATES: Record<string, (d: Data, ctx: Ctx) => RenderedEmail> = {
   invitation: (d, ctx) => ({
     subject: `You're invited to ${ctx.orgName}'s investor portal`,
     text: `${ctx.orgName} has invited you to their investor portal.\n\nSet up your account: ${link(ctx, new URL(str(d.acceptUrl), ctx.appOrigin).pathname)}\n\nThis link expires in 14 days. If you weren't expecting it, you can ignore this email.${footer(ctx)}`,
+  }),
+  account_ready: (d, ctx) => ({
+    subject: `Your Open Syndicator account for ${ctx.orgName} is ready`,
+    text:
+      `An Open Syndicator account was created for ${ctx.orgName}, with you as its administrator.\n\n` +
+      (d.resetToken
+        ? `Choose your password: ${resetLink(d, ctx)}\n\nThis link expires in 7 days. After that, use "Forgot password?" on the sign-in page to get a new one.`
+        : `Sign in with your existing Open Syndicator password: ${link(ctx, "/login")}`) +
+      `\n\nYou'll need an authenticator app or passkey to sign in as an administrator.`,
+  }),
+  password_reset: (d, ctx) => ({
+    subject: "Reset your Open Syndicator password",
+    text: `Someone asked to reset the password for this email address.\n\nChoose a new password: ${resetLink(d, ctx)}\n\nThis link works once and expires in 1 hour. If you didn't ask for it, ignore this email; your password hasn't changed.`,
+  }),
+  password_changed: (_d, ctx) => ({
+    subject: "Security notice: your Open Syndicator password was changed",
+    text: `The password for your account was just changed, and other devices were signed out.\n\nIf this wasn't you, reset your password now: ${link(ctx, "/forgot-password")}\n\nThen contact ${ctx.orgName} by phone, using a number you already have.`,
+  }),
+  ach_payment_returned: (d, ctx) => ({
+    subject: "An ACH payment was returned",
+    text: `An ACH payment was recorded as returned or failed.\n\nReview it and arrange payment again: ${link(ctx, d.kind === "capital_call" ? `/app/capital-calls/${str(d.id)}` : `/app/distributions/${str(d.id)}`)}\n\n— ${ctx.orgName}\nSent via Open Syndicator.`,
   }),
   funding_instructions_changed: (d, ctx) => ({
     subject: `Security notice: funding instructions changed for ${str(d.offeringName)}`,

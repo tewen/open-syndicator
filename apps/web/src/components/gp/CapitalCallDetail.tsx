@@ -15,11 +15,18 @@ import { Select } from "@/components/ui/Select";
 import { StatTile } from "@/components/ui/StatTile";
 import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
-import { capitalCallsApi, type CapitalCall, type CapitalCallLine, type PaymentMethod } from "@/lib/api";
+import {
+  capitalCallsApi,
+  type CapitalCall,
+  type CapitalCallLine,
+  type CapitalCallPayment,
+  type PaymentMethod,
+} from "@/lib/api";
 import { formatPercent } from "@/lib/decimal";
-import { formatDate, todayIso } from "@/lib/format";
+import { formatDate, humanize, todayIso } from "@/lib/format";
 import { compareCents, formatCents } from "@/lib/money";
 import { useQuery } from "@/lib/use-query";
+import { PaymentReturnDialog, returnLabel } from "./PaymentReturnDialog";
 import { StatusFor } from "./status";
 
 type Dialog =
@@ -29,6 +36,7 @@ type Dialog =
   | { kind: "delete" }
   | { kind: "edit"; line: CapitalCallLine }
   | { kind: "pay"; line: CapitalCallLine }
+  | { kind: "return"; payment: CapitalCallPayment }
   | null;
 
 function remaining(l: CapitalCallLine): string {
@@ -187,6 +195,32 @@ export function CapitalCallDetail({ id }: { id: string }) {
           { id: "amount", header: "Amount due", numeric: true, cell: (l) => formatCents(l.amountCents) },
           { id: "paid", header: "Received", numeric: true, cell: (l) => formatCents(l.paidCents) },
         ];
+        const payer = (x: CapitalCallPayment) => call.lines.find((l) => l.id === x.lineId)?.legalName ?? "—";
+        const paymentColumns: Column<CapitalCallPayment>[] = [
+          { id: "investor", header: "Investor", primary: true, cell: payer },
+          { id: "date", header: "Received", cell: (x) => formatDate(x.receivedOn) },
+          {
+            id: "method",
+            header: "Method",
+            cell: (x) => (x.method === "ach" ? "ACH" : humanize(x.method)),
+          },
+          {
+            id: "status",
+            header: "Status",
+            cell: (x) =>
+              x.status === "error" ? (
+                <span className="flex flex-wrap items-center gap-2">
+                  <StatusFor status="returned" />
+                  <span className="text-sm text-fg-muted">
+                    {formatDate(x.returnedOn)} · {returnLabel(x.returnCode, x.failureReason)}
+                  </span>
+                </span>
+              ) : (
+                <StatusFor status="received" />
+              ),
+          },
+          { id: "amount", header: "Amount", numeric: true, cell: (x) => formatCents(x.amountCents) },
+        ];
         const lineActions = (l: CapitalCallLine) => {
           const items: ActionMenuItem[] = [];
           if (call.status === "draft")
@@ -234,7 +268,7 @@ export function CapitalCallDetail({ id }: { id: string }) {
                     </Button>
                   </>
                 ) : null}
-                {call.paidCents === "0" && call.status !== "closed" ? (
+                {call.payments.length === 0 && call.paidCents === "0" && call.status !== "closed" ? (
                   <Button
                     variant="ghost"
                     className="text-danger"
@@ -273,6 +307,44 @@ export function CapitalCallDetail({ id }: { id: string }) {
               rowKey={(l) => l.id}
               rowActions={lineActions}
             />
+
+            {call.payments.length ? (
+              <ResponsiveTable
+                caption="Payments received"
+                captionVisible
+                columns={paymentColumns}
+                rows={call.payments}
+                rowKey={(x) => x.id}
+                rowActions={(x) =>
+                  x.method === "ach" && x.status !== "error" ? (
+                    <ActionMenu
+                      label={`Actions for the payment from ${payer(x)}`}
+                      items={[
+                        {
+                          id: "return",
+                          label: "Record ACH return",
+                          onSelect: () => setDialog({ kind: "return", payment: x }),
+                        },
+                      ]}
+                    />
+                  ) : null
+                }
+              />
+            ) : null}
+
+            {dialog?.kind === "return" ? (
+              <PaymentReturnDialog
+                title={`Record returned payment from ${payer(dialog.payment)}`}
+                description={`${formatCents(dialog.payment.amountCents)} becomes due again and comes off the investor's contributions.${call.status === "closed" ? " This reopens the call." : ""}`}
+                onClose={close}
+                onSubmit={async (body) => {
+                  query.setData(
+                    (await capitalCallsApi.returnPayment(call.id, dialog.payment.id, body)).capitalCall,
+                  );
+                  toast.show({ title: "Return recorded", tone: "success" });
+                }}
+              />
+            ) : null}
 
             {dialog?.kind === "edit" ? (
               <EditLineDialog

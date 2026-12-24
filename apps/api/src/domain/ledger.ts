@@ -21,12 +21,14 @@ export async function appendLedger(
     sourceType: string;
     sourceId: string;
     memo?: string | null;
+    /** The payment that moved the money, so a returned payment can find its entry. */
+    paymentId?: string | null;
   },
 ): Promise<void> {
   if (e.amountCents <= 0n) return;
-  await tx`INSERT INTO position_ledger_entries (organization_id, position_id, kind, effective_date, amount_cents, method, source_type, source_id, memo, created_by)
+  await tx`INSERT INTO position_ledger_entries (organization_id, position_id, kind, effective_date, amount_cents, method, source_type, source_id, memo, payment_id, created_by)
            VALUES (${p.organizationId}, ${e.positionId}, ${e.kind}, ${e.date}, ${e.amountCents.toString()}, ${e.method ?? null},
-                   ${e.sourceType}, ${e.sourceId}, ${e.memo ?? null}, ${p.userId})`;
+                   ${e.sourceType}, ${e.sourceId}, ${e.memo ?? null}, ${e.paymentId ?? null}, ${p.userId})`;
   if (e.kind === "contribution") {
     const [pos] = await tx<{ unfunded_cents: bigint }[]>`
       UPDATE positions SET contributed_cents = contributed_cents + ${e.amountCents.toString()},
@@ -45,8 +47,11 @@ export async function loadLedgers(
   const rows = await tx<
     { position_id: string; kind: string; effective_date: string; amount_cents: bigint }[]
   >`
-    SELECT position_id, kind, effective_date::text, amount_cents FROM position_ledger_entries
+    SELECT position_id, kind, effective_date::text, amount_cents FROM position_ledger_entries l
     WHERE position_id = ANY(${positionIds}::uuid[]) AND effective_date <= ${asOf}
+      -- A returned payment never happened: leave out both the entry and its reversal.
+      AND reverses_entry_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM position_ledger_entries x WHERE x.reverses_entry_id = l.id)
       AND kind IN ('contribution', 'return_of_capital', 'pref_paid', 'profit')
     ORDER BY effective_date, created_at`;
   const out = new Map<string, LedgerEntry[]>(positionIds.map((id) => [id, []]));
