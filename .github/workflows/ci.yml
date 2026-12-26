@@ -62,6 +62,6 @@ jobs:
       - name: Dependency audit
         run: pnpm audit --audit-level high
       - name: OSV scan
-        uses: google/osv-scanner-action/osv-scanner-action@e69cc6c86b31f1e7e23935bbe7031b50e51082de # v2.0.2
+        uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
         with:
           scan-args: --lockfile=pnpm-lock.yaml
