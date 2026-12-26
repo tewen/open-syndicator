@@ -27,7 +27,7 @@
     "@os/db": "workspace:*",
     "@os/finance": "workspace:*",
     "@os/nacha": "workspace:*",
-    "@simplewebauthn/server": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "fastify": "^5.12.8",
     "fastify-type-provider-zod": "^7.0.0",
     "fflate": "^0.8.4",
