@@ -320,8 +320,8 @@ importers:
         specifier: ^10.6.6
         version: 10.6.6
       pg-boss:
-        specifier: ^12.41.0
-        version: 12.41.0(@opentelemetry/api@1.10.0)
+        specifier: ^12.43.0
+        version: 12.43.0(@opentelemetry/api@1.10.0)
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -2183,8 +2183,8 @@ packages:
   pdfkit@0.21.0:
     resolution: {integrity: sha512-AMqXGfsLVac+x/OwXY7cGcRMbztphIYm1MZ4kIerVUKU9fja6pA2pxOm2bwKisutu7Gg/4YT2thz2OrNNFYmzg==}
 
-  pg-boss@12.41.0:
-    resolution: {integrity: sha512-ZYkxHbBmgMOD7WnTtkJFAQmHJa9B8DPy2zJdLCiiXH1Q0Cw+EdbQcosMzg8ElI+Y4+PAiOFaRvn+6A7YpDD4Cg==}
+  pg-boss@12.43.0:
+    resolution: {integrity: sha512-24nRSYpLbPaIzHJ4xyRlfSUDX2UvLcs9QKzZe9sq5uWL15Yh6d/LJXD4NftdhoKZM0qvmbv3QEHamAGBPEB/ng==}
     engines: {node: '>=22.12.0'}
     hasBin: true
     peerDependencies:
@@ -2351,8 +2351,8 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
 
-  rrule-temporal@2.3.1:
-    resolution: {integrity: sha512-n9ts+fuaJQcXM63i+HWZmCEShEdkFFa+goyhRVgNFHo28AOLk10GdEH3hIcXTboVsdi+ErcrF5z9r80YzouZqQ==}
+  rrule-temporal@2.3.2:
+    resolution: {integrity: sha512-NDvcBI/Xclxoih+UiPDfV/1cHeoJqyOa7B0Z0O4SqjVgixuwTR8K0mUCoQekEIEPUiTxac/OfaURzrevRpQK9Q==}
 
   safe-regex2@5.1.2:
     resolution: {integrity: sha512-tAtCGFPPP02VroDVzp4daGi6bC7jWG+41D47GKf18FeH/ubvKQHT9VmhAkvtjNOmJwqtApzWeUpEhkyEYULvmw==}
@@ -4324,12 +4324,12 @@ snapshots:
       linebreak: 2.2.0
       png-js: 3.0.0
 
-  pg-boss@12.41.0(@opentelemetry/api@1.10.0):
+  pg-boss@12.43.0(@opentelemetry/api@1.10.0):
     dependencies:
       '@opentelemetry/api': 1.10.0
       cron-parser: 5.10.7
       pg: 8.23.1
-      rrule-temporal: 2.3.1
+      rrule-temporal: 2.3.2
       serialize-error: 13.1.0
     transitivePeerDependencies:
       - pg-native
@@ -4490,7 +4490,7 @@ snapshots:
       '@rolldown/binding-win32-arm64-msvc': 1.4.0
       '@rolldown/binding-win32-x64-msvc': 1.4.0
 
-  rrule-temporal@2.3.1:
+  rrule-temporal@2.3.2:
     dependencies:
       temporal-spec: 1.0.1
 
