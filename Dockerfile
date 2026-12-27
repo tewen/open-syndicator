@@ -66,6 +66,9 @@ CMD ["node", "--import", "tsx", "src/migrate-cli.ts"]
 FROM base AS web-build
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.base.json ./
+# The web app can embed the API (src/app/api), so its sources must resolve at build time.
+COPY packages packages
+COPY apps/api apps/api
 COPY apps/web apps/web
 # The /api rewrite target is compiled into the build, so it is a build argument, not a runtime
 # variable. The default matches the api service in docker-compose.prod.yml.

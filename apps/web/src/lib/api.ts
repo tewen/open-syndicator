@@ -2,8 +2,8 @@
 /**
  * Typed API client for the Open Syndicator API.
  *
- * The browser always calls same-origin `/api/...`; next.config.ts rewrites that to API_ORIGIN so
- * session cookies stay first-party. All request/response shapes live in this file so they can be
+ * The browser always calls same-origin `/api/...` so session cookies stay first-party. next.config.ts
+ * rewrites that to API_ORIGIN; on Vercel, src/app/api runs the API in the web app instead. All request/response shapes live in this file so they can be
  * adjusted in one place. Money fields are integer cents serialized as strings.
  *
  * This module is browser-only (relative URLs, window navigation).

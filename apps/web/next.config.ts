@@ -3,8 +3,13 @@ import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
 
 // Read at build time: rewrites are compiled into the build output, so a production image bakes in
-// the API address it was built with (the Dockerfile's API_ORIGIN build argument).
-const apiOrigin = (process.env.API_ORIGIN ?? "http://localhost:4000").replace(/\/+$/, "");
+// the API address it was built with (the Dockerfile's API_ORIGIN build argument). On Vercel (which
+// sets VERCEL) with no API_ORIGIN there is no rewrite, and src/app/api/[...path]/route.ts runs the
+// API inside the web app. Where the rewrite exists it wins over that dynamic route.
+const apiOrigin = (process.env.API_ORIGIN || (process.env.VERCEL ? "" : "http://localhost:4000")).replace(
+  /\/+$/,
+  "",
+);
 // The Docker image sets NEXT_OUTPUT=standalone; `next start` (dev, e2e) keeps the default output.
 const standalone = process.env.NEXT_OUTPUT === "standalone";
 
@@ -18,6 +23,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Only for the embedded API: these read their own files (UI assets, color profile) relative to
+  // their package, which bundling breaks.
+  serverExternalPackages: ["@fastify/swagger-ui", "pdfkit"],
   ...(standalone
     ? {
         output: "standalone" as const,
@@ -31,6 +39,7 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     // Same-origin proxy so the API's session cookies stay first-party.
+    if (!apiOrigin) return [];
     return [{ source: "/api/:path*", destination: `${apiOrigin}/:path*` }];
   },
   async headers() {

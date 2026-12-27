@@ -132,9 +132,10 @@ export class DiskObjectStore implements ObjectStore {
   }
 
   static defaultRoot(): string {
-    return (
-      process.env.DEV_STORAGE_DIR ?? fileURLToPath(new URL("../../../../.data/objects", import.meta.url))
-    );
+    // Not `new URL(path, import.meta.url)`: Next.js resolves that at build time and fails when the
+    // folder doesn't exist.
+    const here = dirname(fileURLToPath(import.meta.url));
+    return process.env.DEV_STORAGE_DIR ?? join(here, "../../../../.data/objects");
   }
 
   private path(key: string): string {
