@@ -22,6 +22,7 @@ K-1 delivery and an LP portal, built on one investor record.
 | `apps/web`         | Next.js web app and PWA (GP admin and LP portal)                   |
 | `apps/api`         | Fastify API with OpenAPI                                           |
 | `apps/worker`      | Background jobs (pg-boss)                                          |
+| `apps/site`        | Static marketing page for opensyndicator.com                       |
 | `packages/finance` | Waterfall, pref, capital call, ownership and IRR math (decimal.js) |
 | `packages/nacha`   | NACHA ACH file, positive-pay and payment register exports          |
 | `packages/db`      | SQL migrations, row-level security policies and the DB client      |

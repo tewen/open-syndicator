@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Open Syndicator: open-source investor management</title>
+    <meta
+      name="description"
+      content="Open-source investor management for real estate syndicators and private fund GPs: raises, capital calls, waterfall distributions, K-1s and an investor portal."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://opensyndicator.com/" />
+    <meta property="og:title" content="Open Syndicator" />
+    <meta
+      property="og:description"
+      content="Open-source investor management for real estate syndicators and private fund GPs."
+    />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top wrap">
+      <a class="brand" href="/"><img src="/icon.svg" alt="" width="32" height="32" />Open Syndicator</a>
+      <nav aria-label="Main">
+        <a class="nav-link" href="https://github.com/tewen/open-syndicator">GitHub</a>
+        <a class="button quiet" href="https://app.opensyndicator.com/login">Log in</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="hero wrap">
+        <div class="pitch">
+          <h1>Run your raise, your fund and your payouts from one investor record.</h1>
+          <p>
+            Open Syndicator is open-source investor management for real estate syndicators and private fund
+            managers. Read the code, host it yourself and take your data with you.
+          </p>
+          <div class="actions">
+            <a class="button" href="https://github.com/tewen/open-syndicator">View on GitHub</a>
+            <a class="text-link" href="#features">See what it does</a>
+          </div>
+          <p class="status">
+            Early proof of concept, in active development. Not ready for real investors yet.
+          </p>
+        </div>
+
+        <figure class="ledger">
+          <figcaption>Example: a $1,000,000 distribution</figcaption>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Tier</th>
+                <th scope="col">Investors</th>
+                <th scope="col">Sponsor</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Return of capital</th>
+                <td>$600,000</td>
+                <td class="none">$0</td>
+              </tr>
+              <tr>
+                <th scope="row">8% preferred return<small>Two years, simple</small></th>
+                <td>$96,000</td>
+                <td class="none">$0</td>
+              </tr>
+              <tr>
+                <th scope="row">80/20 split<small>Of the remaining $304,000</small></th>
+                <td>$243,200</td>
+                <td>$60,800</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">Total</th>
+                <td>$939,200</td>
+                <td>$60,800</td>
+              </tr>
+            </tfoot>
+          </table>
+        </figure>
+      </section>
+
+      <section class="features wrap" id="features">
+        <h2>From first conversation to final K-1</h2>
+        <dl>
+          <div>
+            <dt>Raise</dt>
+            <dd>Track investors, share offerings, and collect subscriptions with built-in e-signing.</dd>
+          </div>
+          <div>
+            <dt>Manage</dt>
+            <dd>Keep cap tables and capital calls tied to the same investor record.</dd>
+          </div>
+          <div>
+            <dt>Distribute</dt>
+            <dd>Model multi-tier waterfalls, then export ACH files for your bank.</dd>
+          </div>
+          <div>
+            <dt>Report</dt>
+            <dd>Match and deliver K-1s, send updates, and give investors a portal that works on a phone.</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="trust">
+        <div class="wrap">
+          <h2>Built so you can check it</h2>
+          <ul>
+            <li>
+              <strong>The math is tested.</strong> The waterfall engine’s worked examples run as automated
+              tests.
+            </li>
+            <li>
+              <strong>Sponsor accounts need a second factor.</strong> Use a passkey or an authenticator app.
+            </li>
+            <li>
+              <strong>Each organization’s data is kept apart</strong> by the database itself, and tax IDs are
+              encrypted.
+            </li>
+            <li><strong>Actions leave a trail</strong> in an append-only audit log.</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap">
+      <p>Open Syndicator is free software under the GNU AGPL-3.0.</p>
+      <p>
+        <a href="https://github.com/tewen/open-syndicator">Source code</a>
+        <a href="https://app.opensyndicator.com/login">Log in</a>
+      </p>
+    </footer>
+  </body>
+</html>
