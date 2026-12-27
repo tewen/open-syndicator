@@ -14,7 +14,7 @@ async function start() {
   // Each serverless instance has its own pool, so keep it small.
   const sql = createPool(config.databaseUrl, { max: 3 });
   try {
-    const app = await buildApp({ sql, config, logger: true });
+    const app = await buildApp({ sql, config, logger: true, docs: false });
     await app.ready();
     return app;
   } catch (e) {

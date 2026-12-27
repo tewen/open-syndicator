@@ -263,4 +263,5 @@ than on a single server.
 - **ACH/NACHA export.** Investors confirm bank details for each distribution; account numbers
   are encrypted with `KEK_BASE64` and erased after payment (QUESTIONS.md #40). The worker must be
   running for the hourly erase sweep and for the request emails.
-- The OpenAPI UI is served publicly at `/api/docs` (it documents the API; it grants no access).
+- The OpenAPI UI is served publicly at `/api/docs` (it documents the API; it grants no access),
+  except on Vercel, where it is left out.
