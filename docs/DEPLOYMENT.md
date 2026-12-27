@@ -258,6 +258,21 @@ Limits: request bodies stop at 4.5 MB, so a CSV import near the app's 5 MB limit
 upload straight to the bucket). Login rate limits are counted per server instance, so they are looser
 than on a single server.
 
+### Marketing page
+
+`apps/site` is plain HTML and CSS with no build step, served from its own Vercel project so that the
+root domain and the app deploy separately. A push to `main` publishes it.
+
+1. Import the repository a second time with Root Directory `apps/site`. `apps/site/vercel.json` sets
+   everything else, and there are no environment variables.
+2. Under the project's domains, add the root domain, and `www` as a permanent (308) redirect to it.
+3. At the DNS host, add the records Vercel shows: an `A` record for the root and a `CNAME` for `www`.
+   On Cloudflare, set both to "DNS only". Leave the `MX` and `TXT` records alone, since email uses
+   them.
+
+The page's login links and canonical address are written into `index.html` and `vercel.json`. Change
+them if you host it on another domain.
+
 ## Known limitations
 
 - **ACH/NACHA export.** Investors confirm bank details for each distribution; account numbers
