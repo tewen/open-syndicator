@@ -4,7 +4,6 @@ import cookie from "@fastify/cookie";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import swagger from "@fastify/swagger";
-import swaggerUi from "@fastify/swagger-ui";
 import { ZodError } from "zod";
 import {
   hasZodFastifySchemaValidationErrors,
@@ -45,6 +44,8 @@ export interface AppDeps {
   sql: Sql;
   config: Config;
   logger?: boolean;
+  /** Serve the OpenAPI docs at /docs. Default true. */
+  docs?: boolean;
   /** Object storage. Defaults to S3 from config, or in-memory when S3 isn't configured (dev/test only). */
   store?: ObjectStore;
   scanner?: MalwareScanner;
@@ -59,6 +60,7 @@ export async function buildApp({
   sql,
   config,
   logger = false,
+  docs = true,
   store,
   scanner,
 }: AppDeps): Promise<FastifyInstance> {
@@ -87,7 +89,11 @@ export async function buildApp({
     openapi: { info: { title: "Open Syndicator API", version: "0.1.0" } },
     transform: jsonSchemaTransform,
   });
-  await app.register(swaggerUi, { routePrefix: "/docs" });
+  if (docs) {
+    // Loaded only when used: it require()s an ES module, which Vercel's loader refuses.
+    const { default: swaggerUi } = await import("@fastify/swagger-ui");
+    await app.register(swaggerUi, { routePrefix: "/docs" });
+  }
 
   // Resolve the session and principal for every request.
   app.addHook("onRequest", async (req) => {
