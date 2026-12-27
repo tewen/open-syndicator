@@ -215,6 +215,49 @@ A random password is printed once (or pass `-e ADMIN_PASSWORD=...` after `exec`)
 - **Keys.** `KEK_BASE64` and `HMAC_KEY_BASE64` are needed to read any restored database; back them
   up separately (see above). Store `.env.production` itself the same way.
 
+## Trying it on Vercel
+
+For testing on your own, not for real investors. Vercel runs the web app and the API as one project;
+the background worker runs on your computer when you need it. Hobby is for non-commercial use, and
+its cron jobs run at most daily, too rarely for the worker.
+
+1. **Database.** Follow section 1 (create the roles, use the direct endpoint), then run the
+   migrations from your computer. Vercel never runs them, so repeat this after pulling new ones:
+
+   ```sh
+   DATABASE_OWNER_URL='postgres://os_owner:...@HOST/open_syndicator?sslmode=require' pnpm db:migrate
+   ```
+
+2. **Storage.** Set up a bucket (section 6). The API won't start in production without one.
+3. **Project.** Import the repository with Root Directory `apps/web` and the Next.js preset. Keep
+   "Include source files outside of the Root Directory" on, choose Node.js 24, and pick a function
+   region near the database.
+4. **Environment variables**, for the Production environment only, so preview deployments can't reach
+   this database: `DATABASE_URL` (the `os_app` role), `KEK_BASE64`, `HMAC_KEY_BASE64`,
+   `SESSION_SECRET`, `APP_ORIGIN` (the exact `https://` address), the `S3_*` values, and
+   `ENABLE_EXPERIMENTAL_COREPACK=1` so Vercel uses the pnpm version in `package.json`. Do not set
+   `API_ORIGIN`, and do not add `DATABASE_OWNER_URL`: the API doesn't need it.
+5. **Worker.** Put the same values in `.env.vercel` (ignored by git), plus `DATABASE_OWNER_URL` and
+   `NODE_ENV=production`. With `SMTP_HOST=localhost` and `SMTP_PORT=1025`, Mailpit from
+   `docker compose up -d mailpit` catches every email at http://localhost:8025. Then:
+
+   ```sh
+   pnpm --filter @os/worker exec tsx --env-file=../../.env.vercel src/main.ts
+   ```
+
+   While it is stopped, emails, K-1 batches and reports wait in the queue.
+
+6. **First account**, which needs no email:
+
+   ```sh
+   pnpm --filter @os/api exec tsx --env-file=../../.env.vercel scripts/create-admin.ts \
+     --email you@example.com --name "Your Name" --org "Example Capital" --slug example
+   ```
+
+Limits: request bodies stop at 4.5 MB, so a CSV import near the app's 5 MB limit fails (documents
+upload straight to the bucket). Login rate limits are counted per server instance, so they are looser
+than on a single server.
+
 ## Known limitations
 
 - **ACH/NACHA export.** Investors confirm bank details for each distribution; account numbers
