@@ -10,3 +10,8 @@ allowBuilds:
 minimumReleaseAge: 10080
 trustPolicy: no-downgrade
 blockExoticSubdeps: true
+# Security fixes for transitive dependencies (OSV scan). @fastify/static still asks for glob 14,
+# which has no fixed release. Remove an override once the parent package requires a fixed version.
+overrides:
+  glob@<15.0.14: ^15.0.14
+  minimatch@>=11.0.0 <11.0.26: ^11.0.26
