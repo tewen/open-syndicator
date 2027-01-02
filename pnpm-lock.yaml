@@ -327,8 +327,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/db
       nodemailer:
-        specifier: ^10.6.6
-        version: 10.6.6
+        specifier: ^11.4.0
+        version: 11.4.0
       pg-boss:
         specifier: ^12.43.0
         version: 12.43.0(@opentelemetry/api@1.10.0)
@@ -2132,8 +2132,8 @@ packages:
       sass:
         optional: true
 
-  nodemailer@10.6.6:
-    resolution: {integrity: sha512-ExGtgSByaI7csV6iLLlyFGMRo8c9xvVR+p8zvnguI4/ndjIHpAiSlA3mK7G6GGzl6IkCUvdt2ibUnf4SBDOHoA==}
+  nodemailer@11.4.0:
+    resolution: {integrity: sha512-QBKGdTjfrPZQaqVYiq8fORsH4/kDb3gSoYtARkD0RPTP51OXm1eZdWW1lBapbTpHWq5vQrrL7vj60O3fYZzUSw==}
     engines: {node: '>=20.0.0'}
 
   non-error@0.1.0:
@@ -4261,7 +4261,7 @@ snapshots:
       - '@types/node'
       - babel-plugin-macros
 
-  nodemailer@10.6.6: {}
+  nodemailer@11.4.0: {}
 
   non-error@0.1.0: {}
 

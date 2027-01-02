@@ -13,7 +13,7 @@
   "dependencies": {
     "@os/api": "workspace:*",
     "@os/db": "workspace:*",
-    "nodemailer": "^10.6.6",
+    "nodemailer": "^11.4.0",
     "pg-boss": "^12.43.0",
     "tsx": "^4.23.15"
   },
