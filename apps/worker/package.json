@@ -15,7 +15,7 @@
     "@os/db": "workspace:*",
     "nodemailer": "^10.6.6",
     "pg-boss": "^12.43.0",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   },
   "devDependencies": {
     "@types/nodemailer": "^8.0.2"
